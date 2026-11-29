@@ -38,8 +38,9 @@ from growatt_guard.dashboard_planning import (
     build_dashboard_next_action, build_dashboard_recommendations,
 )
 from growatt_guard.state import (
-    outage_mode, pause_message, parse_utc_datetime, read_battery_alert_state,
-    read_discharge_rate_history, read_growatt_cloud_failure_state, read_pause_state,
+    is_recent_sbu_return, outage_mode, pause_message, parse_utc_datetime,
+    read_battery_alert_state, read_discharge_rate_history,
+    read_growatt_cloud_failure_state, read_pause_state,
     read_utility_hold_state, utc_now,
 )
 from growatt_guard.outage_days import outage_gate_source, outage_mode_label, today_is_outage_day
@@ -127,12 +128,12 @@ def _first_number(status: dict[str, Any], keys: tuple[str, ...]) -> float | None
     return parse_number(found[0]) if found else None
 
 
-def _device_view(status: dict[str, Any]) -> dict[str, Any]:
+def _device_view(status: dict[str, Any], now: dt.datetime | None = None) -> dict[str, Any]:
     """Device readings the renderer shows, read once from the raw status."""
     resolved = resolve_soc(status)
     soc_result = resolved.as_tuple()
     output_source = extract_spf_output_source(status)
-    bypass = detect_unexpected_grid_bypass(status)
+    bypass = detect_unexpected_grid_bypass(status, recent_sbu_return=is_recent_sbu_return(now=now))
     return {
         "soc": soc_result[0] if soc_result else None,
         "soc_bms": resolved.bms if resolved.diverged else None,
@@ -365,7 +366,7 @@ def build_dashboard_data_payload(
             ),
         },
         "live": live_metrics,
-        "device": _device_view(status),
+        "device": _device_view(status, now=now),
         "sources": sources,
         "quality": {"data": data_quality},
         "insights": {"daily": daily_insights, "daily_mix": daily_mix},

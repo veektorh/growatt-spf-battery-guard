@@ -505,10 +505,15 @@ def detect_grid_bypass(data: dict[str, Any], min_power_w: float = 100.0) -> dict
     }
 
 
+POST_SBU_BYPASS_GRACE_SECONDS = 360
+
+
 def detect_unexpected_grid_bypass(
     data: dict[str, Any],
     min_power_w: float = 100.0,
     recovery_soc: float = 40.0,
+    *,
+    recent_sbu_return: bool = False,
 ) -> dict[str, Any]:
     """Detect grid bypass that conflicts with SBU priority.
 
@@ -516,6 +521,9 @@ def detect_unexpected_grid_bypass(
     feeding the load. For alerts/dashboard warnings, only treat it as bypass
     when the configured output source is SBU and the live power path still
     shows grid bypass or grid charging above the low-SOC recovery band.
+    When ``recent_sbu_return`` is true (within the post-SBU telemetry lag
+    window), stale bypass telemetry is treated as settling rather than an
+    unexpected bypass.
     """
     result = detect_grid_bypass(data, min_power_w=min_power_w)
     output_label = str(result.get("output_label") or "").lower()
@@ -525,12 +533,14 @@ def detect_unexpected_grid_bypass(
     soc = soc_result[0] if soc_result else None
     low_soc_recovery = isinstance(soc, (int, float)) and recovery_soc > 0 and soc <= recovery_soc
     raw_detected = bool(result.get("detected"))
-    result["detected"] = raw_detected and sbu_configured and not low_soc_recovery
+    settling_after_sbu = raw_detected and sbu_configured and not low_soc_recovery and recent_sbu_return
+    result["detected"] = raw_detected and sbu_configured and not low_soc_recovery and not recent_sbu_return
     result["expected_utility"] = raw_detected and not sbu_configured
     result["expected_recovery"] = raw_detected and sbu_configured and low_soc_recovery
+    result["settling_after_sbu"] = settling_after_sbu
     result["soc"] = soc
     result["recovery_soc"] = recovery_soc
-    if (result["expected_utility"] or result["expected_recovery"]) and not result["detected"]:
+    if (result["expected_utility"] or result["expected_recovery"] or settling_after_sbu) and not result["detected"]:
         result["reason"] = ""
     return result
 

@@ -843,6 +843,33 @@ class GrowattPowerGuardTests(unittest.TestCase):
         self.assertIn("Grid bypass alert sent (3/3)", stdout.getvalue())
         self.assertIn("suppressing further alerts", stdout.getvalue())
 
+    def test_battery_alert_suppresses_bypass_during_post_sbu_settling_window(self):
+        from growatt_guard.state import write_last_sbu_return_state
+
+        config = make_config(discord_webhook_url="https://discord.com/api/webhooks/example", bypass_alert_soc=40)
+        status = {
+            "storage_params": {
+                "storageBean": {"outputConfig": "0", "pGrid": 4118},
+                "storageDetailBean": {"bmsSoc": 51, "pCharge": 2721, "statusText": "Combine charge and Bypass"},
+            }
+        }
+
+        with TemporaryDirectory() as tmpdir, patch(
+            "growatt_guard.state.BATTERY_ALERT_FILE", Path(tmpdir) / "battery_alert.json"
+        ), patch(
+            "growatt_guard.state.BYPASS_ALERT_FILE", Path(tmpdir) / "bypass_alert.json"
+        ), patch(
+            "growatt_guard.state.LAST_SBU_RETURN_FILE", Path(tmpdir) / "last_sbu_return.json"
+        ), patch(
+            "growatt_guard.alerts.load_context",
+            return_value=(None, DeviceRef("plant123", "SN123", "storage", {}), status),
+        ), patch("growatt_guard.alerts.send_discord_embed", return_value=True) as send_mock, redirect_stdout(StringIO()) as stdout:
+            write_last_sbu_return_state("return-sbu")
+            self.assertEqual(command_battery_alert(config), 0)
+
+        send_mock.assert_not_called()
+        self.assertIn("post-SBU telemetry settling window", stdout.getvalue())
+
     def test_battery_alert_clears_bypass_alert_when_bypass_stops(self):
         config = make_config(discord_webhook_url="https://discord.com/api/webhooks/example", bypass_alert_soc=40)
         bypass_status = {

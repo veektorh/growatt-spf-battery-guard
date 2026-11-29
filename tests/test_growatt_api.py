@@ -1152,7 +1152,27 @@ class ExtractMetricsTests(unittest.TestCase):
 
         self.assertTrue(result["detected"])
         self.assertFalse(result["expected_utility"])
+        self.assertFalse(result["settling_after_sbu"])
         self.assertIn("AC charge and Bypass", result["reason"])
+
+    def test_detect_unexpected_grid_bypass_ignores_recent_sbu_return(self):
+        status = {
+            "storage_params": {
+                "storageBean": {"outputConfig": "0", "pAcInPut": 4118},
+                "storageDetailBean": {
+                    "bmsSoc": 51,
+                    "statusText": "Combine charge and Bypass",
+                    "pCharge": 2721,
+                    "pDischarge": 0,
+                },
+            }
+        }
+
+        result = detect_unexpected_grid_bypass(status, recent_sbu_return=True)
+
+        self.assertFalse(result["detected"])
+        self.assertTrue(result["settling_after_sbu"])
+        self.assertEqual(result["reason"], "")
 
     def test_detect_grid_bypass_from_grid_charging_power(self):
         status = {

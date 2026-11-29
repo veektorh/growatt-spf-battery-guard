@@ -79,6 +79,7 @@ from growatt_guard.state import (
     topup_is_active,
     utility_hold_ownership,
     utc_now,
+    write_last_sbu_return_state,
     write_utility_hold_state,
     write_waste_alert_snooze,
 )
@@ -875,6 +876,7 @@ def command_return_sbu(
                 send_discord_embed(config, embed_mode_not_confirmed("return-sbu", "SBU priority"))
         else:
             clear_utility_hold_state()
+            write_last_sbu_return_state("return-sbu")
     return 0
 
 
@@ -1011,6 +1013,8 @@ def command_watchdog_sbu(config: Config) -> int:
     )
     if config.discord_notify_failure and not config.dry_run:
         send_discord_embed(config, embed_watchdog_repaired(soc, previous_mode))
+    if not config.dry_run:
+        write_last_sbu_return_state("watchdog-sbu")
     print(message)
     return 0
 
