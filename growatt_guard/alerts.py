@@ -39,6 +39,7 @@ from growatt_guard.state import (
     clear_runtime_alert_state,
     clear_waste_alert_mute,
     clear_waste_alert_state,
+    is_recent_sbu_return,
     read_battery_alert_state,
     read_bypass_alert_state,
     read_runtime_alert_state,
@@ -103,11 +104,20 @@ def command_battery_alert(config: Config) -> int:
     soc, path = soc_result
     previous_mode = describe_status_output_source(status) or "unknown"
     bypass_threshold = config.bypass_alert_soc
-    bypass = detect_unexpected_grid_bypass(status, recovery_soc=bypass_threshold)
+    bypass = detect_unexpected_grid_bypass(
+        status,
+        recovery_soc=bypass_threshold,
+        recent_sbu_return=is_recent_sbu_return(),
+    )
     bypass_state = read_bypass_alert_state()
     utility_ownership = utility_hold_ownership()
     intentional_utility_hold = utility_ownership in {"owned", "adopted"} or topup_is_active()
-    if bypass_threshold > 0 and bypass["detected"] and soc > bypass_threshold and intentional_utility_hold:
+    if bypass.get("settling_after_sbu"):
+        print(
+            f"Grid bypass reading ignored during post-SBU telemetry settling window "
+            f"(SOC {soc:g}%; {previous_mode})."
+        )
+    elif bypass_threshold > 0 and bypass["detected"] and soc > bypass_threshold and intentional_utility_hold:
         reason = str(bypass.get("reason") or "bypass detected")
         print(
             f"Grid bypass observed during intentional Utility/topup hold; suppressing bypass alert "

@@ -35,7 +35,7 @@ def configure_state_dir(path: str | os.PathLike[str]) -> Path:
     global TOPUP_STATE_FILE, TOPUP_SKIP_NOTIFICATION_FILE
     global CHARGE_RATE_HISTORY_FILE, DISCHARGE_RATE_HISTORY_FILE, FORECAST_CALIBRATION_FILE, RUNTIME_ALERT_FILE
     global UTILITY_HOLD_FILE, WASTE_ALERT_FILE, SOC_DIVERGENCE_ALERT_FILE, OUTAGE_DAYS_FILE
-    global SCHEDULE_PROFILE_FILE
+    global SCHEDULE_PROFILE_FILE, LAST_SBU_RETURN_FILE
 
     STATE_DIR = Path(path)
     PAUSE_FILE = STATE_DIR / "automation_pause.json"
@@ -62,6 +62,7 @@ def configure_state_dir(path: str | os.PathLike[str]) -> Path:
     UTILITY_HOLD_FILE = STATE_DIR / "utility_hold.json"
     WASTE_ALERT_FILE = STATE_DIR / "waste_alert.json"
     SOC_DIVERGENCE_ALERT_FILE = STATE_DIR / "soc_divergence_alert.json"
+    LAST_SBU_RETURN_FILE = STATE_DIR / "last_sbu_return.json"
     return STATE_DIR
 
 
@@ -433,6 +434,54 @@ def write_bypass_alert_state(soc: float, reason: str, sent_count: int = 1) -> No
 
 def clear_bypass_alert_state() -> None:
     clear_state_file(BYPASS_ALERT_FILE)
+
+
+POST_SBU_BYPASS_GRACE_SECONDS = 360
+
+
+def read_last_sbu_return_state() -> dict[str, Any] | None:
+    return read_json_state(LAST_SBU_RETURN_FILE, "last SBU return")
+
+
+def write_last_sbu_return_state(
+    command: str = "return-sbu",
+    at: dt.datetime | None = None,
+) -> None:
+    timestamp = at if at is not None else utc_now()
+    if timestamp.tzinfo is None:
+        timestamp = timestamp.replace(tzinfo=dt.timezone.utc)
+    else:
+        timestamp = timestamp.astimezone(dt.timezone.utc)
+    write_json_state(LAST_SBU_RETURN_FILE, {
+        "command": command,
+        "returned_at": timestamp.isoformat(),
+    })
+
+
+def clear_last_sbu_return_state() -> None:
+    clear_state_file(LAST_SBU_RETURN_FILE)
+
+
+def is_recent_sbu_return(
+    grace_seconds: int = POST_SBU_BYPASS_GRACE_SECONDS,
+    now: dt.datetime | None = None,
+) -> bool:
+    if grace_seconds <= 0:
+        return False
+    state = read_last_sbu_return_state()
+    if not state:
+        return False
+    returned_at = parse_utc_datetime(str(state.get("returned_at") or ""))
+    if returned_at is None:
+        return False
+    if now is None:
+        current = utc_now()
+    elif now.tzinfo is None:
+        current = now.replace(tzinfo=dt.timezone.utc)
+    else:
+        current = now.astimezone(dt.timezone.utc)
+    elapsed = (current - returned_at).total_seconds()
+    return 0.0 <= elapsed <= float(grace_seconds)
 
 
 def battery_alert_is_muted() -> bool:

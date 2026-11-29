@@ -16,6 +16,7 @@ from growatt_guard.growatt_api import (
     extract_spf_output_source, parse_number,
 )
 from growatt_guard.paths import DATA_HOME
+from growatt_guard.state import is_recent_sbu_return
 
 BASE_DIR = DATA_HOME
 LOG_DIR = BASE_DIR / "logs"
@@ -253,7 +254,7 @@ def extract_dashboard_metrics(status: dict[str, Any], now: dt.datetime | None = 
     resolved = resolve_soc(status)
     soc_result = resolved.as_tuple()
     output_source = extract_spf_output_source(status)
-    bypass = detect_unexpected_grid_bypass(status)
+    bypass = detect_unexpected_grid_bypass(status, recent_sbu_return=is_recent_sbu_return(now=now))
     pv_w = _metric_number_or_channel_sum(status, PV_POWER_KEYS, PV_POWER_CHANNELS)
     load_w = _metric_number(status, LOAD_POWER_KEYS)
     charge_w = _metric_number(status, CHARGE_POWER_KEYS)

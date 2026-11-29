@@ -235,6 +235,42 @@ class DashboardTests(unittest.TestCase):
         self.assertIn("Bypass: Clear", html)
         self.assertNotIn("Bypass: Detected", html)
 
+    def test_dashboard_ignores_bypass_during_post_sbu_settling_window(self):
+        from growatt_guard.state import write_last_sbu_return_state
+
+        status = {
+            "device": {"capacity": "51%"},
+            "storage_params": {
+                "storageBean": {"outputConfig": "0", "pGrid": 4118, "outPutPower": 1731},
+                "storageDetailBean": {
+                    "bmsSoc": 51,
+                    "pCharge": 2721,
+                    "pDischarge": 0,
+                    "statusText": "Combine charge and Bypass",
+                },
+            },
+        }
+        returned_at = dt.datetime(2026, 11, 29, 6, 32, 10, tzinfo=dt.timezone.utc)
+        during_grace = dt.datetime(2026, 11, 29, 7, 35, 22, tzinfo=dt.timezone(dt.timedelta(hours=1)))
+        after_grace = dt.datetime(2026, 11, 29, 7, 39, 0, tzinfo=dt.timezone(dt.timedelta(hours=1)))
+        schedule = {"timezone": "Africa/Lagos", "jobs": []}
+
+        with TemporaryDirectory() as tmpdir, patch(
+            "growatt_guard.state.LAST_SBU_RETURN_FILE", Path(tmpdir) / "last_sbu_return.json"
+        ):
+            write_last_sbu_return_state("return-sbu", at=returned_at)
+            metrics_during = extract_dashboard_metrics(status, now=during_grace)
+            html_during = render_dashboard_html(
+                status, schedule, {"dates": {}}, ThresholdDecision(45, "test threshold"), now=during_grace
+            )
+            metrics_after = extract_dashboard_metrics(status, now=after_grace)
+
+        self.assertFalse(metrics_during["bypass_detected"])
+        self.assertEqual(metrics_during["bypass_reason"], "")
+        self.assertIn("Bypass: Clear", html_during)
+        self.assertNotIn("Bypass: Detected", html_during)
+        self.assertTrue(metrics_after["bypass_detected"])
+
     def test_dashboard_metrics_sums_pv_input_channels_when_ppv_is_one_channel(self):
         now = dt.datetime(2026, 6, 25, 8, 30)
         status = {
