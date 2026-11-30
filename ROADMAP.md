@@ -1,6 +1,6 @@
 # Growatt Guard Roadmap
 
-Last reviewed: 2026-11-29
+Last reviewed: 2026-11-30
 
 This is the working backlog for Growatt Guard. Priorities favor inverter safety,
 low Growatt API pressure, trustworthy decisions, and clear operations before
@@ -70,18 +70,24 @@ credentials.
   ran (`06:00`–`07:00` all cleared at `65–68%` against `45%` rainy/cloudy), and
   last night's `18:00` top-up closed `topup-target-reached` at `21:22` at `99%`,
   outside any preserve window.
-- Read, 2026-11-29 (early `06:44` pre-cut read): still no
+- Read, 2026-11-29 (early `06:44` pre-cut read, completed 2026-11-30): still no
   `topup-complete-deferred` row. Last night's `18:00` top-up closed
   `topup-expired` at `20:43` at `99%`, outside any preserve window, and its
-  `return-sbu` switched to SBU at `20:43:06`. This morning's `06:00`–`06:40`
-  preserve jobs (`54%`, `51%`, `50%` >= `45%` rainy/cloudy, projecting
-  `41.4–42.4%` at `08:00`) all deferred cleanly to `07:00`; the `07:00` job and
-  `08:00` cut have not run yet.
+  `return-sbu` switched to SBU at `20:43:06`. The `06:00`–`06:40` preserve jobs
+  deferred cleanly to `07:00`, which switched from `48%` and closed
+  `topup-target-reached` at `07:32` at `51%` (above the `45%` rainy/cloudy
+  threshold) and returned SBU at `07:32:10`.
+- Read, 2026-11-30: still no `topup-complete-deferred` row. Last night's `18:00`
+  top-up closed `topup-target-reached` at `23:17` at `92%`, outside any preserve
+  window. Both morning holds (`06:00`–`06:52` `42% -> 48%`, and `07:00`–`07:27`
+  `47% -> 50%`) completed above the `45%` rainy/cloudy threshold and returned SBU
+  as planned.
 
 ### N30. Evaluate lowering dry-season `normal` preserve threshold from 40% to 35%
 
-- Status: waiting on N28's three-evening watch (ready after ~2026-11-28). Needs
-  owner go-ahead before merging (alters inverter mode timing).
+- Status: waiting on part-cloud `normal` mornings (N28's three-evening watch
+  closed 2026-11-30; 1 of 3 post-N28/N31 part-cloud normal mornings recorded so
+  far). Needs owner go-ahead before merging (alters inverter mode timing).
 - Why / Evidence: owner preference (2026-11-25) is comfortable arriving around
   `35–38%` at 08:00 on normal dry-season mornings to buy less overnight grid
   (~`1.5 kWh`/night on unclamped nights) rather than paying for extra morning
@@ -120,10 +126,18 @@ credentials.
   `08:11`) with `0` morning holds; max cloud at `07:00` was `91%` (`1.0 mm`
   rain). PV stayed at `381–511 W` below `878–1714 W` load through `08:50`
   (`58%` SOC).
-- Step 1 record, 2026-11-29 (not counted — `rainy/cloudy` `45%`, early `06:44`
-  read): sunrise (`06:40`) SOC `50%` (`49%` at `06:44`); max cloud `93%`
-  (`0.3 mm` rain). Not a part-cloud `normal` morning; `07:00` job and `08:00`
-  cut not yet run.
+- Step 1 record, 2026-11-29 (not counted — `rainy/cloudy` `45%`): sunrise
+  (`06:40`) SOC `50%` (`49%` at `06:44`); `08:00` cut (`08:03`–`08:18`) SOC
+  `50%` before / `51%` at first off reading after `1` morning hold
+  (`07:00`–`07:32`, `48% -> 51%`); max cloud `93%` (`0.3 mm` rain). PV crossed
+  load between `07:48` (`1168 W` vs `1737 W`) and `08:03` (`2283 W` vs `1772 W`,
+  charging `444 W`).
+- Step 1 record, 2026-11-30 (not counted — `rainy/cloudy` `45%`): sunrise
+  (`06:40`) SOC `46%` (in Utility hold from `42%` at `06:00`); `08:00` cut
+  (`07:52`–`08:07`) SOC `50%` before / `50%` at first off reading after `2`
+  morning holds (`06:00`–`06:52` and `07:00`–`07:27`, tracked in N33); max cloud
+  `84%` (`1.3–1.4 mm` rain). PV crossed load between `07:37` (`653 W` vs
+  `866 W`) and `07:52` (`1555 W` vs `1308 W`, charging `174 W`).
 - Rescoped, 2026-11-26, after N31: the trace-rain fix already moves the clear
   mornings to the sunny `35%`, so N30 now covers only the part-cloud mornings
   that stay `normal` (cloud `36–69%`). The forecasts at the last pre-cut job
@@ -143,6 +157,36 @@ credentials.
 - Done when: either `DRY_SEASON_THRESHOLDS["normal"]` is lowered to `35%` and
   verified over three post-deploy mornings, or the owner decides to keep `40%`
   and records the verdict in `Settled Decisions`.
+
+### N33. Prevent a `06:00` under-threshold hold from finishing just before `07:00` and re-triggering
+
+- Status: ready for owner decision (alters inverter mode timing). Spawned by
+  N29's watch firing on 2026-11-30.
+- Why / Evidence: N29's first live exercise on 2026-11-30 (`rainy/cloudy`, `45%`
+  threshold) entered `06:00` at `42%` (`< 45%`), took N29 Option 2's `+3%`
+  headroom (`48%` target), completed `topup-target-reached` at `06:52` (`52 min`,
+  `48%`), and returned SBU (`06:52:06`). Eight minutes later, `07:00` read live
+  `47%` (`>= 45%`), clamped a `3350 W` spike (`2.0x` the `1664 W` 80th
+  percentile) to the `1400 W` hourly median (N26), projected `42% < 45%`, and
+  started a second hold (`07:00`–`07:27`, `47% -> 50%`, target `49.66%`) — two
+  holds / four mode writes in 87 minutes, arriving at `50%` at `08:00` (`+5`
+  above `45%`), whereas the no-hold counterfactual from `47%` at `07:00` was
+  about `45%` (`~0.62 kWh` / `2.1` points net drain before PV crossed load at
+  `07:52`). N29 Option 2 was simulated on `06:30`/`06:40` under-threshold starts
+  (which finish past `07:00`); from `06:00`, any `start_soc >= threshold - 4%`
+  finishes before `07:00` at `threshold + 3%`, which is below `07:00`'s
+  `threshold + 1h_drain` (`~4.7%`), virtually guaranteeing a second hold.
+- Options (one input per PR, owner picks):
+  1. Leave N29 as shipped if `06:00` under-threshold entries are rare (today was a
+     `-21.6%` overnight load outlier at `2233 W` vs `1750 W`).
+  2. When an early preserve job (`06:00`–`06:40`) enters under the threshold,
+     size its headroom to `max(auto_topup_headroom_soc, 1h_profile_drain)`
+     (about `+5%`, e.g. `50%` on a `45%` threshold) so a `06:00` hold either
+     carries past `07:00` or lands above `07:00`'s cut-start projection without
+     holding all the way to `07:55`.
+- Done when: either the chosen change is verified on a `06:00` under-threshold
+  morning with at most one Utility hold (two mode writes), or the owner decides
+  to leave N29 as shipped and records the verdict in `Settled Decisions`.
 
 ## Settled Decisions
 
@@ -380,7 +424,8 @@ still resolve.
   overcast cut observed (`rainy/cloudy`, `91%` cloud): PV ran `381–511 W`
   against `878–1714 W` load through `08:50` (`58%` SOC, `-3` points in 50 min),
   still 13 points above the `45%` threshold; reopen condition not fired.
-- Read, 2026-11-29 (reopen conditions not fired; early `06:44` pre-cut read):
+- Read, 2026-11-29 (reopen conditions not fired; early `06:44` pre-cut read,
+  completed 2026-11-30):
   the Saturday `18:00` plan asked `162 min` from `90%` to a clamped `100%`
   completion target on a `1795 W` load (`hourly profile median (weekend,
   12.67h)`), sizing to `48%` at sunrise (`45` plus 3 headroom). The battery hit
@@ -391,7 +436,27 @@ still resolve.
   from a quiet `21:00–01:30` stretch at `~1.0–1.2 kW` followed by `~1.7–2.0 kW`),
   landing `+2` points over the `48%` target. Counterfactual at `1477 W`: still
   clamps at `100%` and asks `139 min` from `99%` (`126 min` from `100%`),
-  ~`23–36 min` shorter (~`0.7–1.1 kWh` grid); no change proposed.
+  ~`23–36 min` shorter (~`0.7–1.1 kWh` grid); no change proposed. The `08:00`
+  cut (`08:03`–`08:18`) started at `50%`→`51%` after a `32 min` `07:00` hold,
+  with PV already positive at `08:03` (`2283 W` vs `1772 W`).
+- Read, 2026-11-30 (reopen conditions not fired): the Sunday `18:00` plan asked
+  `316 min` from `57%` to an unclamped `91.14%` completion target on a `1750 W`
+  load (`hourly profile median (weekend, 12.67h)`), sizing to `48%` at sunrise
+  (`45` plus 3 headroom), and closed `topup-target-reached` at `23:17`
+  (`317 min`, `92%`, `1988 W` implied rate against `1944.5 W` planned).
+  Overnight drain from `23:17` (`92%`) to `06:00` (`42%`, when `preserve-battery`
+  switched) was `50` points in `6.72 h`, about `2233 W` SOC-implied (sampled
+  mean load `2183 W`, mean `discharge_w` `2341 W` across 26 readings, running
+  above the 14-day hourly 80th percentiles all night), so the estimate was
+  `-21.6%` low — symmetric with yesterday's `+21.5%` — and `02:20` (`69%`)
+  skipped (`topup-skipped-short`, `2.7 min < 20 min`). Exact unclamped
+  counterfactual at `2233 W` / `1988 W` rate from `57%`: `364 min` (`48 min`
+  longer, `97.2%` end SOC, ~`1.6 kWh` more grid) arrives at `48.0%` at `06:40`
+  and avoids both morning holds (`79 min` / ~`2.7 kWh`). Back-to-back weekend
+  nights missing by `+21.5%` and `-21.6%` is a variance floor, not a
+  directional signal; no estimate change proposed. The `08:00` cut
+  (`07:52`–`08:07`) started at `50%` with PV already positive (`1555 W` vs
+  `1308 W` at `07:52`).
 - Original steps, closed unfinished: confirm the cut-start arithmetic on two
   more normal mornings, then read an overcast cut-morning and choose between a
   category-scaled horizon (rainy/cloudy +90), a lower normal threshold, or
@@ -600,8 +665,8 @@ fired it. Keep the N-numbers so older notes still resolve.
 
 ### N28. Evaluate tomorrow morning's weather window in `next_morning_preserve_target_soc`
 
-- Status: shipped 2026-11-25 at the owner's direction, watch standing for the
-  next three evening plans.
+- Status: shipped 2026-11-25 at the owner's direction, **watch satisfied and
+  closed 2026-11-30**.
 - Why: `next_morning_preserve_target_soc` (`growatt_guard/topup.py`) called
   `choose_preserve_threshold(config, today=morning.date())`, which forwarded
   `today` only to `current_season` and ran `analyze_weather_window` against
@@ -644,8 +709,13 @@ fired it. Keep the N-numbers so older notes still resolve.
   at `08:50`). Wait for two more clean matching evenings.
 - Watch read 2 of 3, 2026-11-29 (clean match): the `2026-11-28 18:00` plan
   quoted `morning_target_soc=45` (`rainy/cloudy`), and all morning preserve rows
-  (`06:00`, `06:30`, `06:40`) plus the `06:44` health check read `rainy/cloudy`
-  (`45%`, max cloud `93%`, rain `0.3 mm`). One more clean match closes N28.
+  (`06:00`–`07:00`) plus the `06:44` health check read `rainy/cloudy` (`45%`,
+  max cloud `93%`, rain `0.3 mm`).
+- Watch read 3 of 3, 2026-11-30 (watch satisfied): the `2026-11-29 18:00` plan
+  quoted `morning_target_soc=45` (`rainy/cloudy`), and all four morning
+  preserve rows (`06:00`–`07:00`, max cloud `84%`, rain `1.3–1.4 mm`) plus the
+  `09:30` health check (`49%`, `1.1 mm`) read `rainy/cloudy` (`45%`). Three
+  clean matches (`11-26`, `11-29`, `11-30`); watch closed.
 
 ### N29. Stop repeat morning short-cycling when live SOC enters a preserve job under the threshold
 
@@ -678,9 +748,16 @@ fired it. Keep the N-numbers so older notes still resolve.
   above `35%` (`48`, `45`, `45`, `44`) and zero holds ran.
 - Watch read, 2026-11-28: not exercised. Every pre-cut job read live SOC well
   above `45%` (`68`, `66`, `66`, `65`) and zero holds ran.
-- Watch read, 2026-11-29 (early `06:44` read): not exercised so far
-  (`06:00`–`06:40` all read live `54%`, `51%`, `50%` >= `45%` and deferred to
-  `07:00`).
+- Watch read, 2026-11-29 (completed 2026-11-30): not exercised (`06:00`–`07:00`
+  all entered with live SOC `>= 45%`: `54%`, `51%`, `50%`, `48%`; `07:00` ran
+  one N20 hold `48% -> 51%`).
+- Watch fired, 2026-11-30: first live under-threshold exercise (`06:00` entered
+  at `42% < 45%`), and it ran **two** Utility holds / four mode writes:
+  `06:00`–`06:52` (`42% -> 48%` on N29's `+3%` headroom) finished eight minutes
+  before `07:00`, then `07:00` (`47% >= 45%`, N26 clamping a `3350 W` spike to
+  the `1400 W` median) projected `42% < 45%` and ran a second hold
+  `07:00`–`07:27` (`47% -> 50%`), arriving at `50%` at `08:00`. Follow-up
+  opened as N33 in `Next Up`.
 
 ### N31. Count trace forecast rain under a clear sky as sunny
 
@@ -712,6 +789,8 @@ fired it. Keep the N-numbers so older notes still resolve.
   `0.3 mm`), holding PV at `534–651 W` below `731–1095 W` load through `08:28`
   (`39%` SOC), still four points above `35%`, so the reopen condition did not
   fire.
+- Watch read, 2026-11-29 & 2026-11-30: not exercised (`rainy/cloudy` `45%` on
+  both mornings; still 1 of 3).
 
 ### N32. Read 14 days of snapshot history for the hourly load profile so Saturdays qualify
 
@@ -970,12 +1049,13 @@ Confirmed live on the Saturday `2026-11-28 18:00` plan, which recorded
 instead of falling back to the band planner, with `load-profile` showing both
 weekday and weekend hourly totals across 14 days.
 
-N28 shipped on 2026-11-25 at the owner's direction: `choose_preserve_threshold`
-and `analyze_weather_window` now accept `window_start`, and
-`next_morning_preserve_target_soc` passes `window_start=morning` (normalized to
-`weather_timezone`, failing closed to `unavailable` if the forecast omits the
-window) instead of evaluating the evening's 18:00–22:00 sky. Watch stands under
-Standing Watches for the next three evening plans.
+N28 watch closed on 2026-11-30 (shipped 2026-11-25 at the owner's direction):
+`choose_preserve_threshold` and `analyze_weather_window` now accept
+`window_start`, and `next_morning_preserve_target_soc` passes
+`window_start=morning` (normalized to `weather_timezone`, failing closed to
+`unavailable` if the forecast omits the window) instead of evaluating the
+evening's 18:00–22:00 sky. Confirmed live across three clean matching evenings
+(`2026-11-26` `40%`/`40%`, `2026-11-29` `45%`/`45%`, `2026-11-30` `45%`/`45%`).
 
 N29 shipped on 2026-11-25 at the owner's direction (Option 2):
 `_record_preserve_utility_hold` now always adds `auto_topup_headroom_soc`
