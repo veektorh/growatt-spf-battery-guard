@@ -158,10 +158,19 @@ credentials.
   verified over three post-deploy mornings, or the owner decides to keep `40%`
   and records the verdict in `Settled Decisions`.
 
+## Settled Decisions
+
+Answered questions, with the measurements that answered them. Nothing here is
+queue work: read one only if its stated reopen condition fires, or if a new
+observation contradicts it. Closed items keep their N-numbers so older notes
+still resolve.
+
 ### N33. Prevent a `06:00` under-threshold hold from finishing just before `07:00` and re-triggering
 
-- Status: ready for owner decision (alters inverter mode timing). Spawned by
-  N29's watch firing on 2026-11-30.
+- Status: **closed 2026-11-30, verdict "leave N29 as shipped"**. Reopen only if
+  a second `06:00` under-threshold double-hold occurs (if reopened, scope the
+  headroom increase narrowly to holds that would finish before `07:00`, so
+  `06:30`/`06:40` starts keep `+3%`).
 - Why / Evidence: N29's first live exercise on 2026-11-30 (`rainy/cloudy`, `45%`
   threshold) entered `06:00` at `42%` (`< 45%`), took N29 Option 2's `+3%`
   headroom (`48%` target), completed `topup-target-reached` at `06:52` (`52 min`,
@@ -176,24 +185,11 @@ credentials.
   (which finish past `07:00`); from `06:00`, any `start_soc >= threshold - 4%`
   finishes before `07:00` at `threshold + 3%`, which is below `07:00`'s
   `threshold + 1h_drain` (`~4.7%`), virtually guaranteeing a second hold.
-- Options (one input per PR, owner picks):
-  1. Leave N29 as shipped if `06:00` under-threshold entries are rare (today was a
-     `-21.6%` overnight load outlier at `2233 W` vs `1750 W`).
-  2. When an early preserve job (`06:00`–`06:40`) enters under the threshold,
-     size its headroom to `max(auto_topup_headroom_soc, 1h_profile_drain)`
-     (about `+5%`, e.g. `50%` on a `45%` threshold) so a `06:00` hold either
-     carries past `07:00` or lands above `07:00`'s cut-start projection without
-     holding all the way to `07:55`.
-- Done when: either the chosen change is verified on a `06:00` under-threshold
-  morning with at most one Utility hold (two mode writes), or the owner decides
-  to leave N29 as shipped and records the verdict in `Settled Decisions`.
-
-## Settled Decisions
-
-Answered questions, with the measurements that answered them. Nothing here is
-queue work: read one only if its stated reopen condition fires, or if a new
-observation contradicts it. Closed items keep their N-numbers so older notes
-still resolve.
+- Decision, 2026-11-30: leave N29 as shipped at the owner's direction. One
+  occurrence followed a `-21.6%` overnight load outlier (`2233 W` vs `1750 W`),
+  the second hold was bounded and safe (`27 min`, cut started at `50%`), and
+  raising early headroom to `+5%` would add ~`0.6 kWh` of grid on ordinary
+  `06:30`/`06:40` starts where `+3%` already clears `07:00` in one hold.
 
 ### N22. End the night-plan horizon at PV takeover, not astronomical sunrise
 
@@ -757,7 +753,9 @@ fired it. Keep the N-numbers so older notes still resolve.
   before `07:00`, then `07:00` (`47% >= 45%`, N26 clamping a `3350 W` spike to
   the `1400 W` median) projected `42% < 45%` and ran a second hold
   `07:00`–`07:27` (`47% -> 50%`), arriving at `50%` at `08:00`. Follow-up
-  opened as N33 in `Next Up`.
+  evaluated and closed as N33 in `Settled Decisions` (leave N29 as shipped;
+  reopen if a second `06:00` under-threshold double-hold occurs). Watch stays
+  standing for a `06:30`/`06:40` under-threshold morning.
 
 ### N31. Count trace forecast rain under a clear sky as sunny
 
