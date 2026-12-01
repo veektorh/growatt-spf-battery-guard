@@ -143,7 +143,7 @@ When enabled, the dry-season thresholds are:
 
 ```text
 rainy/cloudy -> 45%
-normal       -> 40%
+normal       -> 35%
 sunny        -> 35%
 ```
 

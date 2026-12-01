@@ -1293,9 +1293,9 @@ class MorningPreserveTargetTests(unittest.TestCase):
         evening_now = dt.datetime(2026, 11, 24, 18, 0, tzinfo=lagos)
         base = dt.datetime(2026, 11, 24, 0, 0)
         times = [(base + dt.timedelta(hours=h)).isoformat(timespec="minutes") for h in range(48)]
-        # Clear evening (18:00-22:00 on 11-24 -> sunny 35%), normal next morning (06:00-11:00 on 11-25 -> normal 40%).
+        # Clear evening (18:00-22:00 on 11-24 -> sunny 35%), cloudy next morning (06:00-11:00 on 11-25 -> rainy/cloudy 45%).
         clouds = [
-            45.0 if (base + dt.timedelta(hours=h)).date() == dt.date(2026, 11, 25)
+            85.0 if (base + dt.timedelta(hours=h)).date() == dt.date(2026, 11, 25)
             and 6 <= (base + dt.timedelta(hours=h)).hour <= 11
             else 5.0
             for h in range(48)
@@ -1318,4 +1318,4 @@ class MorningPreserveTargetTests(unittest.TestCase):
         ), patch("growatt_guard.weather.fetch_weather_forecast", return_value=forecast):
             target = next_morning_preserve_target_soc(cfg, 12.63)
 
-        self.assertEqual(target, 40.0)
+        self.assertEqual(target, 45.0)
