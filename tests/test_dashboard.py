@@ -755,6 +755,10 @@ class DashboardTests(unittest.TestCase):
         for view in ("day", "month", "year"):
             self.assertIn(f'data-trend-view="{view}"', html)
         self.assertIn('data-trend-step="-1"', html)
+        self.assertIn('data-trend-summary', html)
+        for stat in ("grid-share", "vs-prev", "overhead"):
+            self.assertIn(f'data-trend-stat="{stat}"', html)
+        self.assertIn('data-trend-verdict', html)
         self.assertNotIn("Month by Month", html)
         self.assertNotIn('id="month-energy-chart"', html)
         history = html.split('<script id="energy-history-data" type="application/json">', 1)[1].split("</script>", 1)[0]
