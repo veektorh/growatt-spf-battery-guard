@@ -241,7 +241,7 @@ class SeasonProfileTests(unittest.TestCase):
 
     def test_dry_season_thresholds_values(self):
         self.assertEqual(DRY_SEASON_THRESHOLDS["rainy/cloudy"], 45.0)
-        self.assertEqual(DRY_SEASON_THRESHOLDS["normal"], 40.0)
+        self.assertEqual(DRY_SEASON_THRESHOLDS["normal"], 35.0)
         self.assertEqual(DRY_SEASON_THRESHOLDS["sunny"], 35.0)
 
     def test_choose_preserve_threshold_applies_dry_season_when_enabled(self):
@@ -505,7 +505,7 @@ class WeatherWindowStartTests(unittest.TestCase):
             decision = choose_preserve_threshold(cfg, today=morning.date(), window_start=morning)
 
         self.assertEqual(decision.weather_category, "normal")
-        self.assertEqual(decision.threshold, 40.0)
+        self.assertEqual(decision.threshold, 35.0)
 
     def test_clear_evening_rainy_morning_uses_morning_window(self):
         forecast = self._two_day_forecast(evening_cloud=0.0, morning_cloud=85.0, morning_rain=1.5)

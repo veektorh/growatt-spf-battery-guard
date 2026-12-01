@@ -28,7 +28,7 @@ RAINY_SEASON_MONTHS: frozenset[int] = frozenset(range(4, 11))  # April–October
 
 DRY_SEASON_THRESHOLDS: dict[str, float] = {
     "rainy/cloudy": 45.0,
-    "normal": 40.0,
+    "normal": 35.0,
     "sunny": 35.0,
     "disabled": 45.0,
     "unavailable": 45.0,
