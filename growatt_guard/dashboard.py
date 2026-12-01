@@ -882,6 +882,26 @@ def build_dashboard_html(dashboard_data: dict[str, Any]) -> str:
           <span><i class="seg-load"></i>Load <b data-trend-total="load">--</b></span>
         </div>
         <div class="chart" id="energy-trend-chart"></div>
+        <div class="trend-summary" data-trend-summary hidden>
+          <div class="trend-summary-grid">
+            <div class="trend-stat">
+              <span class="trend-stat-label" data-trend-stat-label="grid-share">Grid Share</span>
+              <b class="trend-stat-value" data-trend-stat="grid-share">--</b>
+              <span class="trend-stat-sub" data-trend-stat-sub="grid-share"></span>
+            </div>
+            <div class="trend-stat">
+              <span class="trend-stat-label" data-trend-stat-label="vs-prev">vs Previous Month</span>
+              <b class="trend-stat-value" data-trend-stat="vs-prev">--</b>
+              <span class="trend-stat-sub" data-trend-stat-sub="vs-prev"></span>
+            </div>
+            <div class="trend-stat">
+              <span class="trend-stat-label" data-trend-stat-label="overhead">System Overhead</span>
+              <b class="trend-stat-value" data-trend-stat="overhead">--</b>
+              <span class="trend-stat-sub" data-trend-stat-sub="overhead"></span>
+            </div>
+          </div>
+          <p class="trend-verdict" data-trend-verdict></p>
+        </div>
         <p class="muted small" data-trend-note>Past days come from the finalized daily ledger; today is live so far.</p>
       </article>
       {utility_units_html}

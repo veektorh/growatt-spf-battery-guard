@@ -233,3 +233,13 @@
     .segmented button[aria-pressed="true"] { background: var(--accent); color: #fff; }
     .stepper button:not(:disabled):hover, .segmented button[aria-pressed="false"]:hover { color: var(--accent); }
     #energy-trend-chart { height: 240px; }
+    .trend-summary { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line-soft); }
+    .trend-summary-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+    .trend-stat { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border: 1px solid var(--line-soft); border-radius: 6px; background: var(--raised); }
+    .trend-stat-label { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-3); }
+    .trend-stat-value { font-size: 16px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+    .trend-stat-sub { font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+    .trend-verdict { margin: 8px 0 0; font-size: 13px; color: var(--ink-2); line-height: 1.45; }
+    @media (max-width: 720px) {
+      .trend-summary-grid { grid-template-columns: minmax(0, 1fr); }
+    }

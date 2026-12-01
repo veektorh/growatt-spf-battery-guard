@@ -340,6 +340,157 @@
           mode: "group", titles: data.titles,
           yMax: niceMax(Math.max(1, maxOf([data.solar, data.utility, data.load])))
         });
+        renderEnergySummary(panel, trend.view, trend.period);
+      }
+
+      function monthStats(ym) {
+        const rows = ledgerDays.filter(function (row) {
+          return !row.live && row.date.slice(0, 7) === ym &&
+            isNum(row.solar_kwh) && isNum(row.utility_kwh) && isNum(row.load_kwh) && row.load_kwh > 0;
+        });
+        if (!rows.length) return null;
+        const solar = rows.reduce(function (a, r) { return a + r.solar_kwh; }, 0);
+        const utility = rows.reduce(function (a, r) { return a + r.utility_kwh; }, 0);
+        const load = rows.reduce(function (a, r) { return a + r.load_kwh; }, 0);
+        const n = rows.length;
+        return {
+          ym: ym,
+          label: monthName(ym, "short"),
+          days: n,
+          solar: solar,
+          utility: utility,
+          load: load,
+          solarPerDay: solar / n,
+          utilPerDay: utility / n,
+          loadPerDay: load / n,
+          gridSharePct: (utility / load) * 100,
+          overheadPct: ((solar + utility - load) / load) * 100
+        };
+      }
+
+      function prevCalendarMonth(ym) {
+        const parts = ym.split("-");
+        let y = Number(parts[0]), m = Number(parts[1]) - 1;
+        if (m < 1) { m = 12; y -= 1; }
+        return y + "-" + pad2(m);
+      }
+
+      function signedNum(v, decimals) {
+        const abs = Math.abs(v).toFixed(decimals);
+        return (v >= 0 ? "+" : "\u2212") + abs;
+      }
+
+      function renderEnergySummary(panel, view, period) {
+        const box = panel.querySelector("[data-trend-summary]");
+        if (!box) return;
+        const measuredMonths = [];
+        const seenMonths = {};
+        ledgerDays.forEach(function (row) {
+          if (!row.live && isNum(row.solar_kwh) && isNum(row.utility_kwh) && isNum(row.load_kwh) && row.load_kwh > 0) {
+            const ym = row.date.slice(0, 7);
+            if (!seenMonths[ym]) { seenMonths[ym] = true; measuredMonths.push(ym); }
+          }
+        });
+        measuredMonths.sort();
+        if (!measuredMonths.length) { box.hidden = true; return; }
+
+        let targetYm = null;
+        if (view === "day") {
+          targetYm = seenMonths[period] ? period : measuredMonths[measuredMonths.length - 1];
+        } else if (view === "month") {
+          const inYear = measuredMonths.filter(function (ym) { return ym.slice(0, 4) === period; });
+          targetYm = inYear.length ? inYear[inYear.length - 1] : measuredMonths[measuredMonths.length - 1];
+        } else {
+          targetYm = measuredMonths[measuredMonths.length - 1];
+        }
+
+        const cur = monthStats(targetYm);
+        if (!cur) { box.hidden = true; return; }
+        const prev = monthStats(prevCalendarMonth(targetYm));
+
+        const setStat = function (key, label, value, sub) {
+          const lEl = box.querySelector("[data-trend-stat-label='" + key + "']");
+          const vEl = box.querySelector("[data-trend-stat='" + key + "']");
+          const sEl = box.querySelector("[data-trend-stat-sub='" + key + "']");
+          if (lEl && label) lEl.textContent = label;
+          if (vEl) vEl.textContent = value;
+          if (sEl) sEl.textContent = sub || "";
+        };
+
+        setStat(
+          "grid-share",
+          "Grid Share (" + cur.label + ")",
+          cur.gridSharePct.toFixed(1) + "%",
+          cur.utilPerDay.toFixed(1) + " kWh/d" + (prev ? " \u00b7 vs " + prev.gridSharePct.toFixed(1) + "% in " + prev.label : " \u00b7 " + cur.days + "d")
+        );
+
+        if (prev) {
+          const dUtil = cur.utilPerDay - prev.utilPerDay;
+          const dSolar = cur.solarPerDay - prev.solarPerDay;
+          const dLoad = cur.loadPerDay - prev.loadPerDay;
+          const dUtilPct = prev.utilPerDay > 0 ? (dUtil / prev.utilPerDay) * 100 : null;
+          setStat(
+            "vs-prev",
+            cur.label + " vs " + prev.label,
+            signedNum(dUtil, 1) + " kWh/d" + (dUtilPct !== null ? " (" + signedNum(dUtilPct, 0) + "%)" : ""),
+            "Solar " + signedNum(dSolar, 1) + " \u00b7 Load " + signedNum(dLoad, 1) + " kWh/d"
+          );
+          setStat(
+            "overhead",
+            "System Overhead",
+            cur.overheadPct.toFixed(1) + "%",
+            "vs " + prev.overheadPct.toFixed(1) + "% in " + prev.label + " (" + cur.days + "d vs " + prev.days + "d)"
+          );
+
+          const dOver = cur.overheadPct - prev.overheadPct;
+          const verdictEl = box.querySelector("[data-trend-verdict]");
+          if (verdictEl) {
+            let msg;
+            if (dUtil > 0.3) {
+              if (dOver <= 1.0 && dSolar < -0.5) {
+                msg = cur.label + " used " + signedNum(dUtil, 1) + " kWh/d more Utility than " + prev.label +
+                  " because solar fell (" + signedNum(dSolar, 1) + " kWh/d), not higher overhead (" +
+                  cur.overheadPct.toFixed(1) + "% vs " + prev.overheadPct.toFixed(1) + "%).";
+              } else if (dOver <= 1.0 && dLoad > 0.5) {
+                msg = cur.label + " used " + signedNum(dUtil, 1) + " kWh/d more Utility than " + prev.label +
+                  " due to higher load (" + signedNum(dLoad, 1) + " kWh/d); overhead stayed steady (" +
+                  cur.overheadPct.toFixed(1) + "% vs " + prev.overheadPct.toFixed(1) + "%).";
+              } else if (dOver > 1.0) {
+                msg = cur.label + " used " + signedNum(dUtil, 1) + " kWh/d more Utility than " + prev.label +
+                  " with higher system overhead (" + cur.overheadPct.toFixed(1) + "% vs " + prev.overheadPct.toFixed(1) + "%).";
+              } else {
+                msg = cur.label + " used " + signedNum(dUtil, 1) + " kWh/d more Utility than " + prev.label +
+                  " (overhead " + cur.overheadPct.toFixed(1) + "% vs " + prev.overheadPct.toFixed(1) + "%).";
+              }
+            } else if (dUtil < -0.3) {
+              msg = cur.label + " used " + signedNum(dUtil, 1) + " kWh/d less Utility than " + prev.label +
+                " (solar " + signedNum(dSolar, 1) + " kWh/d; overhead " +
+                cur.overheadPct.toFixed(1) + "% vs " + prev.overheadPct.toFixed(1) + "%).";
+            } else {
+              msg = "Utility/day stayed flat vs " + prev.label + " (" + signedNum(dUtil, 1) + " kWh/d; overhead " +
+                cur.overheadPct.toFixed(1) + "% vs " + prev.overheadPct.toFixed(1) + "%).";
+            }
+            verdictEl.textContent = msg;
+          }
+        } else {
+          setStat(
+            "vs-prev",
+            "Daily Averages (" + cur.label + ")",
+            cur.utilPerDay.toFixed(1) + " kWh/d Utility",
+            "Solar " + cur.solarPerDay.toFixed(1) + " \u00b7 Load " + cur.loadPerDay.toFixed(1) + " kWh/d"
+          );
+          setStat(
+            "overhead",
+            "System Overhead",
+            cur.overheadPct.toFixed(1) + "%",
+            "Across " + cur.days + " completed day" + (cur.days === 1 ? "" : "s")
+          );
+          const verdictEl = box.querySelector("[data-trend-verdict]");
+          if (verdictEl) {
+            verdictEl.textContent = "No earlier completed month to compare against " + cur.label + " yet.";
+          }
+        }
+        box.hidden = false;
       }
 
       (function () {
