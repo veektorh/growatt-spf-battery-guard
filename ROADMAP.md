@@ -1,6 +1,6 @@
 # Growatt Guard Roadmap
 
-Last reviewed: 2026-12-02
+Last reviewed: 2026-12-03
 
 This is the working backlog for Growatt Guard. Priorities favor inverter safety,
 low Growatt API pressure, trustworthy decisions, and clear operations before
@@ -432,7 +432,33 @@ fired it. Keep the N-numbers so older notes still resolve.
   SOC was `39%` with `output=SBU priority [0]` still in inverter `Combine
   charge and Bypass` hysteresis post-return (`grid_w=3267`, `charge_w=2342`).
   `08:00` cut-start SOC and PV-crossover time pending; complete on tomorrow's
-  read.
+  read. Completed on 2026-12-03: the actual grid cut was late, `10:41`–`10:56`,
+  with SOC `40%` before and at the first off reading; PV crossed load between
+  `08:41` (`1284 W` vs `1336 W`) and `08:56` (`2332 W` vs `1346 W`, charging
+  `901 W`). The scheduled `08:00` preserve start was `39%`, four points above
+  `35%`; the late cut was already strongly PV-positive and did not test the
+  low-margin branch.
+- Overnight plan read, 2026-12-03: the Wednesday `18:00` plan asked `365 min`
+  from `44%` to an unclamped `83.54%` completion target on a `1791 W` load
+  (`hourly profile median (weekday, 12.7h)`) at `1950 W` planned rate, sizing
+  to `48%` at sunrise (`45` plus 3 headroom). It closed `topup-target-reached`
+  at `00:06` after `366 min` at `83%`, with a `1919 W` implied rate (`-1.6%`
+  vs plan). Post-window sampled discharge averaged `1778 W` (`-0.7%` vs the
+  `1791 W` estimate); SOC fell `83%` to about `48%` by `06:42`, meeting the
+  target. No excess or shortfall to diagnose and no estimate change proposed.
+- Post-deploy watch read 2 of 3, 2026-12-03: sunrise (`06:42`) SOC was about
+  `48%` (`48%` at `06:37`); the `08:00` cut start was `44%` (`07:52`/`07:55`),
+  nine points above `35%`, with `0` morning holds. The `06:00`–`06:40` rows used
+  the sunny `35%` threshold (`52%`, `49%`, `48%`, all `no-change`), and `07:00`
+  used `normal` `35%` (`46%`, projected `41%`, `no-change`). PV crossed load
+  between `07:37` (`1276 W` vs `1602 W`) and `07:52` (`930 W` vs `1048 W`), and
+  by `08:08` was charging `1692 W` (`2631 W` PV vs `862 W` load) at `44%` SOC.
+  `supply-history` saw no grid outage in the scheduled window, so this was a
+  clean preserve/return exercise, not a low-SOC outage test. The evening plan
+  had sized to the rainy/cloudy `45%` morning target (`48%` with headroom) while
+  the morning forecast moved to sunny/normal `35%`; it arrived on the higher
+  target, so the flip cost charge but did not expose a threshold miss. Reopen
+  conditions remain unfired; one qualifying post-deploy morning remains.
 - Rescoped, 2026-11-26, after N31: the trace-rain fix already moves the clear
   mornings to the sunny `35%`, so N30 now covers only the part-cloud mornings
   that stay `normal` (cloud `36–69%`). The forecasts at the last pre-cut job
@@ -535,6 +561,13 @@ fired it. Keep the N-numbers so older notes still resolve.
   switched from `34%` (under the `35%` normal threshold, target `38%`) and
   closed `topup-target-reached` at `07:37` at `38% >= 35%`, returning SBU at
   `07:37:07`.
+- Read, 2026-12-03: still no `topup-complete-deferred` row. Last night's `18:00`
+  top-up closed `topup-target-reached` at `00:06` at `83%`, outside any preserve
+  window. All four pre-cut rows were `no-change` above `35%` (`52%`, `49%`,
+  `48%`, `46%`; projected cut SOC `42%`, `41%`, `42%`, `41%`), so no morning
+  hold ran. `return-sbu` found SBU already active at `07:55` and `watchdog-sbu`
+  verified it at `08:01`. Watch stays standing for a `06:30`/`06:40`
+  under-threshold morning.
 
 ### N24. The pre-cut projection basis: read all three, keep the sample
 
@@ -837,7 +870,8 @@ fired it. Keep the N-numbers so older notes still resolve.
   at live `34% < 35%`), took N29's `+3%` headroom (`target SOC 38%`), and ran
   **one** Utility hold (`07:00`–`07:37`, `34% -> 38%`, two mode writes; `39%` at
   `07:49`). `08:00` cut-start arrival pending; watch stays standing for a
-  `06:30`/`06:40` under-threshold morning.
+  `06:30`/`06:40` under-threshold morning. Completed on 2026-12-03: scheduled
+  `08:00` arrival was `39%`, four points above `35%`, with no repeat hold.
 
 ### N31. Count trace forecast rain under a clear sky as sunny
 
@@ -875,6 +909,9 @@ fired it. Keep the N-numbers so older notes still resolve.
   `06:00`–`06:40`, `rainy/cloudy` `98%` at `07:00`; still 1 of 3).
 - Watch read, 2026-12-02: not exercised (`normal` `44%` max cloud at
   `06:00`–`07:00`, above the `35%` sunny cloud limit; still 1 of 3).
+- Watch read, 2026-12-03: not exercised. The `06:00`–`06:40` rows used sunny
+  `35%`, but `07:00` was `normal` `35%` rather than a qualifying clear/trace-rain
+  morning; still 1 of 3.
 
 ### N32. Read 14 days of snapshot history for the hourly load profile so Saturdays qualify
 
