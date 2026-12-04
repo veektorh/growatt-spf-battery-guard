@@ -307,6 +307,32 @@ Supply) and the last week as the Observed Supply table on the Automation tab:
 .venv/bin/python growatt_power_guard.py supply-history --json
 ```
 
+### Morning Watch
+
+`morning-watch` checks the previous night and that morning against the open
+roadmap watch conditions, using only the mode decision audit and the dashboard
+snapshot history. It makes no Growatt call and changes no inverter mode. It
+reports:
+
+- a top-up completion deferred inside a preserve window (N5);
+- two or more preserve holds before the morning cut (N29);
+- a morning cut that started below the threshold the last pre-cut job used
+  (N30), and on a sunny-threshold morning PV below load for 30 minutes or more
+  during that cut (N31);
+- sunrise SOC more than 3 points under the night plan's sunrise target when the
+  plan was not clamped to a full battery;
+- an SBU return or watchdog skipped by the command lock with no SBU
+  confirmation within 15 minutes.
+
+The 12:20 cron job runs it with `--notify`, which posts one Discord embed when
+something fired, stays silent on a clean morning, and posts at most once per
+day:
+
+```bash
+.venv/bin/python growatt_power_guard.py morning-watch                    # today, print only
+.venv/bin/python growatt_power_guard.py morning-watch --date 2026-11-30 --json
+```
+
 ### Prepaid Utility Units
 
 The inverter reports only the grid energy it draws itself; a prepaid meter also

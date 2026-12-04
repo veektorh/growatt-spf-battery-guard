@@ -81,6 +81,22 @@ def send_discord_embed(config: Any, embed: dict) -> bool:
 
 # --- Pre-built embed builders ---
 
+def embed_morning_watch(result: dict[str, Any]) -> dict:
+    """One embed listing every watch condition that fired over a night and its morning."""
+    facts = result.get("facts") or {}
+    triggers = result.get("triggers") or []
+    fields = [
+        _f(f"[{t['watch']}] {t['title']}"[:256], str(t["detail"])[:1024], inline=False)
+        for t in triggers[:20]
+    ]
+    return _embed(
+        f"Morning watch fired for {facts.get('date', '?')}",
+        _COLOR_WARN,
+        fields,
+        description="Run the manual morning read and record it in ROADMAP Standing Watches.",
+    )
+
+
 def embed_mode_switch_utility(
     soc: float | None,
     previous_mode: str,

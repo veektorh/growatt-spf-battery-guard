@@ -42,12 +42,13 @@ SCHEDULE_COMMANDS = {
     "topup-complete-check",
     "waste-alert-check",
     "runtime-alert",
-    "waste-alert-check",
+    "morning-watch",
 }
 SCHEDULE_COMMAND_ARGS = {
     "health-check": {"--notify"},
     "ops-review": {"--notify"},
     "solar-reconcile": {"--notify"},
+    "morning-watch": {"--notify"},
 }
 GROWATT_READ_COMMANDS = {
     "auto-topup-check",

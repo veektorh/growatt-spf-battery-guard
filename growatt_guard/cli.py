@@ -31,6 +31,7 @@ from growatt_guard.schedule_views import command_schedule_calendar
 from growatt_guard.load_profile import command_load_profile
 from growatt_guard.solar_reconcile import command_solar_reconcile
 from growatt_guard.supply_history import DEFAULT_SUPPLY_HISTORY_DAYS, command_supply_history
+from growatt_guard.morning_watch import command_morning_watch
 from growatt_guard.utility_units import command_utility_units
 from growatt_guard.topup_status import command_topup_status
 
@@ -389,6 +390,17 @@ def build_parser() -> argparse.ArgumentParser:
         help="Show the hour-of-day load profile and compare tonight with the band planner (shadow only).",
     )
     load_profile_parser.add_argument("--json", action="store_true", help="Print machine-readable JSON.")
+    morning_watch_parser = subparsers.add_parser(
+        "morning-watch",
+        help="Check last night and this morning against the open roadmap watch conditions (read-only).",
+    )
+    morning_watch_parser.add_argument("--date", help="Morning to check, YYYY-MM-DD (default today).")
+    morning_watch_parser.add_argument(
+        "--notify",
+        action="store_true",
+        help="Post to Discord when a watch fired; once per morning, silent when clean.",
+    )
+    morning_watch_parser.add_argument("--json", action="store_true", help="Print machine-readable JSON.")
     supply_parser = subparsers.add_parser(
         "supply-history",
         help="Show when estate supply was actually cut (from recorded grid voltage) against the scheduled outages.",
@@ -612,6 +624,8 @@ def dispatch_command(config: Config, args: argparse.Namespace) -> int:
             return command_topup_status(config, args.json)
         if command == "load-profile":
             return command_load_profile(config, args.json)
+        if command == "morning-watch":
+            return command_morning_watch(config, date=args.date, notify=args.notify, json_output=args.json)
         if command == "supply-history":
             return command_supply_history(config, args.days, args.json)
         if command == "utility-units":
