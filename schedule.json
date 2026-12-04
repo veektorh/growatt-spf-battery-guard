@@ -369,6 +369,15 @@
       "command": "daily-summary"
     },
     {
+      "id": "morning-watch",
+      "name": "Post when last night or this morning fired a roadmap watch",
+      "cron": "20 12 * * *",
+      "command": "morning-watch",
+      "args": [
+        "--notify"
+      ]
+    },
+    {
       "id": "waste-alert-check",
       "name": "Alert if Utility is on while PV can cover the load",
       "cron": "*/30 7-19 * * *",

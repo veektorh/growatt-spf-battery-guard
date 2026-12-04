@@ -43,6 +43,7 @@ windows, so switching profiles needs no outage-day change:
 ```
 
 ```text
+12:20 daily       post only if last night or this morning fired a roadmap watch
 21:00 daily       post Discord daily summary
 */30 always       alert once if battery SOC drops below 30%
 */20 18-23,0-5   start evening/night auto-topup only if needed
@@ -63,6 +64,7 @@ cd ~/automation
 .venv/bin/python growatt_power_guard.py return-sbu
 .venv/bin/python growatt_power_guard.py watchdog-sbu
 .venv/bin/python growatt_power_guard.py daily-summary
+.venv/bin/python growatt_power_guard.py morning-watch --date 2026-12-04   # read-only watch check
 .venv/bin/python growatt_power_guard.py weekly-summary
 .venv/bin/python growatt_power_guard.py monthly-summary
 .venv/bin/python growatt_power_guard.py rotate-logs

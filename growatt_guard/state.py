@@ -35,7 +35,7 @@ def configure_state_dir(path: str | os.PathLike[str]) -> Path:
     global TOPUP_STATE_FILE, TOPUP_SKIP_NOTIFICATION_FILE
     global CHARGE_RATE_HISTORY_FILE, DISCHARGE_RATE_HISTORY_FILE, FORECAST_CALIBRATION_FILE, RUNTIME_ALERT_FILE
     global UTILITY_HOLD_FILE, WASTE_ALERT_FILE, SOC_DIVERGENCE_ALERT_FILE, OUTAGE_DAYS_FILE
-    global SCHEDULE_PROFILE_FILE, LAST_SBU_RETURN_FILE
+    global SCHEDULE_PROFILE_FILE, LAST_SBU_RETURN_FILE, MORNING_WATCH_FILE
 
     STATE_DIR = Path(path)
     PAUSE_FILE = STATE_DIR / "automation_pause.json"
@@ -63,6 +63,7 @@ def configure_state_dir(path: str | os.PathLike[str]) -> Path:
     WASTE_ALERT_FILE = STATE_DIR / "waste_alert.json"
     SOC_DIVERGENCE_ALERT_FILE = STATE_DIR / "soc_divergence_alert.json"
     LAST_SBU_RETURN_FILE = STATE_DIR / "last_sbu_return.json"
+    MORNING_WATCH_FILE = STATE_DIR / "morning_watch.json"
     return STATE_DIR
 
 
@@ -397,6 +398,17 @@ def release_command_lock(token: str) -> None:
         COMMAND_LOCK_FILE.unlink()
     except FileNotFoundError:
         pass
+
+
+def read_morning_watch_state() -> dict[str, Any] | None:
+    return read_json_state(MORNING_WATCH_FILE, "morning watch")
+
+
+def write_morning_watch_state(day: str, fired: list[str], sent: bool | None) -> None:
+    write_json_state(
+        MORNING_WATCH_FILE,
+        {"last_date": day, "ran_at": utc_now().isoformat(), "fired": fired, "sent": sent},
+    )
 
 
 def read_battery_alert_state() -> dict[str, Any] | None:

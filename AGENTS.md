@@ -11,6 +11,7 @@ This project automates battery-preservation mode switching for a Growatt SPF inv
 - Open tasks live in the `Next Up` section at the top of `ROADMAP.md`. Read it at the start of a session; if the user has not named a task, offer the first one whose status is ready. Answered questions sit in `Settled Decisions` and shipped acceptance conditions in `Standing Watches`; both are records, not work, and a watch only becomes work when its stated condition fires.
 - Each task states its evidence, steps, and what done means, so it can be picked up without the conversation that created it. Statuses marked read-only need no approval to investigate; anything that changes inverter mode timing still needs the owner's go-ahead before merging.
 - When you finish a task, remove it from `Next Up` in the same pull request: record the closure in `P1`, and move an answered question or a shipped watch to its own section with the verdict and the measurements that produced it. When you find or defer something, add it to `Next Up` in the same format rather than leaving it in chat.
+- Morning reads are not daily. Run the manual morning read (the `growatt-morning-read` skill) when `morning-watch` posts to Discord, on the morning after a change to inverter mode timing ships, or once a week to check for slow drift. Drift means the load estimate against actual load, top-up windows that over- or under-charge, and threshold changes between the evening plan and the morning jobs. `morning-watch --date YYYY-MM-DD` replays any morning still in history.
 - Keep entries public-safe, like every other file here.
 
 ## Development Workflow
@@ -45,6 +46,7 @@ This project automates battery-preservation mode switching for a Growatt SPF inv
 - `growatt_guard/modes.py`: core inverter mode commands (`preserve-battery`, `force-utility`, `return-sbu`, `watchdog-sbu`), scheduled dispatch, charge-rate estimation, and `test-discord`.
 - `growatt_guard/topup.py`: auto-topup planning, canonical hold persistence, completion policies, and Utility adoption.
 - `growatt_guard/alerts.py`: battery, bypass, runtime, and avoidable-Utility-waste alert commands.
+- `growatt_guard/morning_watch.py`: read-only `morning-watch` check of the open roadmap watch conditions over the last night and morning.
 - `growatt_guard/reports.py`: daily/weekly/monthly summaries, log rotation, audit pruning, and weather-threshold reporting.
 - `growatt_guard/pause.py`: pause/resume state checks and the mode-command lock (`ensure_not_paused`, `run_with_command_lock`).
 - `growatt_guard/outage_days.py`: outage-day mode (`all`/`weekdays`) state, gate (`ensure_outage_day`), and `set-outage-days` commands that skip mode-changing jobs on non-outage days.

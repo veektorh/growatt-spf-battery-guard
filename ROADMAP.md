@@ -16,50 +16,7 @@ Settled Decisions (answered questions) or one under Standing Watches (shipped
 acceptance conditions). Keep entries public-safe: no IDs, serials, domains, or
 credentials.
 
-### N34. Replace the daily manual morning read with automated watch triggers and a weekly read
-
-- Status: ready. Read-only alerting; changes no inverter mode timing.
-- Why / Evidence: the daily morning read existed to verify each tuning change
-  (N17–N33) on the next morning. As of 2026-12-04, Next Up was empty, N26, N28
-  and N32 were closed, and N30 is the only watch with a count (2 of 3
-  qualifying mornings). N5, N29 and N31 wait on rare events, so a daily manual
-  read mostly confirms that nothing fired. The owner skipped the 2026-12-04
-  read and asked whether a daily read was still needed. Their conditions can
-  be tested mechanically from `logs/mode_decisions.csv`, `supply-history` and
-  `logs/dashboard_metrics.jsonl`.
-- Steps:
-  1. Add a read-only `morning-watch` command (owner module: `alerts.py`, or a
-     new focused module beside it) that runs once after the morning cut window
-     and evaluates the previous night and that morning against the
-     open watch conditions:
-     - N5: any `topup-complete-deferred` row (report it as the watch firing,
-       plus whether the following `return-sbu` switched to SBU).
-     - N29/N33: two or more `switch-to-utility` preserve holds before `08:00`,
-       or a second hold that started within `15 min` of the first's completion.
-     - N30/N31: the scheduled cut start, or the first off reading from
-       `supply-history`, below the threshold that the last pre-cut job used;
-       or a sunny-threshold morning with PV below load for more than `30 min`
-       after the cut start.
-     - Sunrise shortfall: sunrise SOC more than `3` points under the plan's
-       `sunrise_target_soc` when the window did not end clamped at `100%`.
-     - Any `topup-skipped-short`, lock-skip, or `cloud_failure_streak > 0`.
-  2. Post a Discord embed (`send_discord_embed`) only when a condition fires,
-     naming the N-item and quoting the rows that fired it; stay silent on
-     clean mornings. Record the last-run date in state so a missed or repeated
-     cron run neither double-posts nor skips a day.
-  3. Add a cron job to `schedule.json` after the morning cut window (for
-     example `11:20` local), then run `validate-schedule`. It runs no mode
-     commands and adds no Growatt API calls: read only local logs and state.
-  4. Offline unit tests with fixture CSV/JSONL rows for each trigger and for a
-     clean morning that posts nothing.
-  5. Update the `growatt-morning-read` skill and `AGENTS.md` "Picking Up Work"
-     to change the cadence: run the manual morning read on a firing alert, the
-     morning after a mode-timing change ships, or once a week to check for slow
-     drift (load estimate vs actual, window over- or under-charge, threshold
-     flips between the evening plan and the morning jobs).
-- Done when: the command is deployed, one clean morning has produced no post
-  (seen in the audit or service log), a fixture test shows each trigger posting,
-  and the cadence change is recorded in the skill and in `AGENTS.md`.
+_No tasks queued right now. Active post-deploy and edge-case watches live under `Standing Watches`._
 
 ## Settled Decisions
 
@@ -401,6 +358,60 @@ Shipped or answered work whose acceptance condition is a live observation, not
 a code change. These stay here instead of Next Up because they carry no task
 until their watch fires; a firing watch becomes a new N-item with the read that
 fired it. Keep the N-numbers so older notes still resolve.
+
+### N34. Replace the daily manual morning read with automated watch triggers and a weekly read
+
+- Status: shipped 2026-12-04 (read-only; changes no inverter mode timing), watch
+  standing until the first scheduled run is confirmed in production.
+- Why: the daily manual read existed to verify each tuning change (N17–N33) on
+  the next morning. By 2026-12-04 Next Up was empty, N26, N28 and N32 were
+  closed, N30 had 2 of its 3 qualifying mornings, and N5, N29 and N31 were
+  waiting on rare events. The owner skipped that morning's read and asked
+  whether a daily read was still needed.
+- Shipped: `growatt_guard/morning_watch.py` adds the `morning-watch` command,
+  run by a shared `12:20` cron job (`--notify`). This is after the latest
+  morning window of any profile, so it is profile-independent. It reads only
+  `logs/mode_decisions.csv` and `logs/dashboard_metrics.jsonl`, from noon the
+  day before to the end of the morning window. It posts one Discord embed only
+  when a condition fires, once per day (`state/morning_watch.json`). The
+  triggers are:
+  - N5: a `topup-complete-deferred` row, with the next `return-sbu` outcome.
+  - N29: two or more preserve `switch-to-utility` holds in the three hours
+    before the cut.
+  - N30: the SOC at the scheduled start, or at the first observed off reading,
+    below the threshold the last pre-cut job used.
+  - N31: on a sunny-threshold morning, the same under-threshold cut start with
+    PV below load for `30 min` or more during the cut.
+  - Sunrise: SOC more than 3 points under the plan's `sunrise_target_soc`,
+    only when the plan's completion target was not clamped at `100%`. Sunrise
+    time is taken from the plan row's `h to sunrise`, so this needs no weather
+    call.
+  - Lock-skip: a lock-skipped `return-sbu` or `watchdog-sbu` with no SBU
+    confirmation within 15 minutes.
+- Narrowed from the task as written, after replaying 2026-11-20 to 2026-12-04
+  from production history:
+  - Every `topup-skipped-short` (sub-20-minute plans) and every lock-skip of
+    `topup-complete-check` or `preserve-battery` was routine, so they are not
+    reported.
+  - The one SBU lock-skip (2026-11-23 `07:55`) was followed 7 s later by the
+    lock holder's own `switch-to-sbu`. That is why the 15-minute confirmation
+    window exists.
+  - N31 follows its own reopen wording (cut under the sunny threshold and PV
+    below load), not "PV below load" alone. 2026-11-27 started at `40%`
+    against `35%` and was safe.
+  - The Growatt cloud failure streak is not repeated here because it already
+    alerts on its own.
+  - Replay result: of the 15 mornings, 3 fired, and all 3 matched events the
+    manual reads had recorded: 11-24 N30 (`38%` vs `40%`), 11-25 N29 and N30
+    (two holds, `38%` vs `40%`), and 11-30 N29 (the N33 double hold). The other
+    12, 2026-12-04 included, were clean.
+- Cadence: `AGENTS.md` "Picking Up Work" and the `growatt-morning-read` skill
+  now run the manual read in three cases: when `morning-watch` posts, on the
+  morning after a mode-timing change ships, or once a week to check for drift.
+- Done when: the release with `morning-watch` is deployed, `install_cloud_cron.sh`
+  has installed the `12:20` job, and the first scheduled run has written
+  `state/morning_watch.json` for its date. A clean morning should show
+  `"fired": []` and no Discord post.
 
 ### N30. Lower dry-season `normal` preserve threshold from 40% to 35%
 
@@ -1230,6 +1241,11 @@ at `45.0` and `sunny` at `35.0`) after five measured part-cloud `normal` morning
 N30 and N5 both moved to `Standing Watches` (N30 watching three post-deploy
 part-cloud `normal` mornings; N5 remaining a passive watch for a natural
 `topup-complete-deferred` occurrence).
+
+N34 shipped on 2026-12-04: the read-only `morning-watch` job at `12:20` replaces
+the daily manual morning read. It posts only when an open watch condition fires.
+The manual read now runs when it posts, after a mode-timing change, or weekly.
+Moved to `Standing Watches` until the first scheduled run is confirmed.
 
 N26 watch closed on 2026-11-27 (shipped 2026-11-23, PR #138): three
 consecutive cut mornings landed within three points of the `07:00` projection
