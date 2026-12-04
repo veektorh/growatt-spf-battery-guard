@@ -1,6 +1,6 @@
 # Growatt Guard Roadmap
 
-Last reviewed: 2026-12-03
+Last reviewed: 2026-12-04
 
 This is the working backlog for Growatt Guard. Priorities favor inverter safety,
 low Growatt API pressure, trustworthy decisions, and clear operations before
@@ -16,7 +16,50 @@ Settled Decisions (answered questions) or one under Standing Watches (shipped
 acceptance conditions). Keep entries public-safe: no IDs, serials, domains, or
 credentials.
 
-_No tasks queued right now. Active post-deploy and edge-case watches live under `Standing Watches`._
+### N34. Replace the daily manual morning read with automated watch triggers and a weekly read
+
+- Status: ready. Read-only alerting; changes no inverter mode timing.
+- Why / Evidence: the daily morning read existed to verify each tuning change
+  (N17–N33) on the next morning. As of 2026-12-04, Next Up was empty, N26, N28
+  and N32 were closed, and N30 is the only watch with a count (2 of 3
+  qualifying mornings). N5, N29 and N31 wait on rare events, so a daily manual
+  read mostly confirms that nothing fired. The owner skipped the 2026-12-04
+  read and asked whether a daily read was still needed. Their conditions can
+  be tested mechanically from `logs/mode_decisions.csv`, `supply-history` and
+  `logs/dashboard_metrics.jsonl`.
+- Steps:
+  1. Add a read-only `morning-watch` command (owner module: `alerts.py`, or a
+     new focused module beside it) that runs once after the morning cut window
+     and evaluates the previous night and that morning against the
+     open watch conditions:
+     - N5: any `topup-complete-deferred` row (report it as the watch firing,
+       plus whether the following `return-sbu` switched to SBU).
+     - N29/N33: two or more `switch-to-utility` preserve holds before `08:00`,
+       or a second hold that started within `15 min` of the first's completion.
+     - N30/N31: the scheduled cut start, or the first off reading from
+       `supply-history`, below the threshold that the last pre-cut job used;
+       or a sunny-threshold morning with PV below load for more than `30 min`
+       after the cut start.
+     - Sunrise shortfall: sunrise SOC more than `3` points under the plan's
+       `sunrise_target_soc` when the window did not end clamped at `100%`.
+     - Any `topup-skipped-short`, lock-skip, or `cloud_failure_streak > 0`.
+  2. Post a Discord embed (`send_discord_embed`) only when a condition fires,
+     naming the N-item and quoting the rows that fired it; stay silent on
+     clean mornings. Record the last-run date in state so a missed or repeated
+     cron run neither double-posts nor skips a day.
+  3. Add a cron job to `schedule.json` after the morning cut window (for
+     example `11:20` local), then run `validate-schedule`. It runs no mode
+     commands and adds no Growatt API calls: read only local logs and state.
+  4. Offline unit tests with fixture CSV/JSONL rows for each trigger and for a
+     clean morning that posts nothing.
+  5. Update the `growatt-morning-read` skill and `AGENTS.md` "Picking Up Work"
+     to change the cadence: run the manual morning read on a firing alert, the
+     morning after a mode-timing change ships, or once a week to check for slow
+     drift (load estimate vs actual, window over- or under-charge, threshold
+     flips between the evening plan and the morning jobs).
+- Done when: the command is deployed, one clean morning has produced no post
+  (seen in the audit or service log), a fixture test shows each trigger posting,
+  and the cadence change is recorded in the skill and in `AGENTS.md`.
 
 ## Settled Decisions
 
@@ -459,6 +502,30 @@ fired it. Keep the N-numbers so older notes still resolve.
   the morning forecast moved to sunny/normal `35%`; it arrived on the higher
   target, so the flip cost charge but did not expose a threshold miss. Reopen
   conditions remain unfired; one qualifying post-deploy morning remains.
+- Not counted, 2026-12-04 (`07:00` flipped to `rainy/cloudy` `45%` after
+  `normal` `35%` at `06:00`–`06:40`, like 2026-12-01): overnight the Thursday
+  `18:00` plan started from `76%` with a completion target clamped to `100%`
+  (`228 min`, `1776 W` hourly-profile weekday load, sunrise target `45`). It
+  closed `topup-target-reached` at `21:12` after `192 min` (`2252 W` implied vs
+  `1950 W` planned). It also rode through an unscheduled `18:51`–`19:06`
+  outage at `82%`. Post-window sampled discharge averaged `1753 W` (`-1.3%` vs
+  the estimate); SOC fell `98%` (`21:22`) to `45%` by `06:39` (sunrise
+  about `06:42`), three points under the `48%` headroom target because the
+  window was clamped at full, so no estimate lever applies. The `06:00`, `06:30`
+  and `06:40` rows (`49%`, `46%`, `45%`; projected `39%`, `38%`, `37%`) were
+  `no-change` against `normal` `35%`. `07:00` read `43%` under the
+  `rainy/cloudy` `45%` threshold. It clamped a `3221 W` spike to the
+  `1373 W` hourly median (N26) and held one Utility top-up from `07:00` to
+  `07:42` (`43% -> 48%`, two mode writes), so N29 held to one hold. PV crossed
+  load between `07:39` (`268 W` vs `1968 W`) and `08:09` (`1011 W` vs
+  `710 W`). The scheduled cut came late, at `09:24`–`09:39`, with SOC at `48%`
+  before and `47%` at the first off reading. The `11:05`–`13:05` pre-cut rows
+  for the afternoon window deferred cleanly (`deferred-to-later-preserve`).
+  This is the second morning where the `07:00` forecast flipped to
+  `rainy/cloudy` and cost a hold. With `35%` the hold would not have run: the
+  no-hold projection at the cut was `38%`. The count stays at 2 of 3. Under
+  N34 the remaining qualifying morning is picked up by the watch trigger
+  instead of a daily read.
 - Rescoped, 2026-11-26, after N31: the trace-rain fix already moves the clear
   mornings to the sunny `35%`, so N30 now covers only the part-cloud mornings
   that stay `normal` (cloud `36–69%`). The forecasts at the last pre-cut job
