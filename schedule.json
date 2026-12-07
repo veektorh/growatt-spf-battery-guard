@@ -350,6 +350,12 @@
           "command": "watchdog-sbu"
         }
       ]
+    },
+    "estate-24h": {
+      "label": "24h supply (no scheduled cuts)",
+      "description": "Continuous 24h estate supply with no scheduled daytime cuts. Shared night top-up, alerts, and reporting stay active while pre-cut preserve jobs are off.",
+      "outages": [],
+      "jobs": []
     }
   },
   "jobs": [

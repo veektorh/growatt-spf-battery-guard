@@ -72,6 +72,12 @@ def command_set_profile(config: Any, name: str, reason: str = "") -> int:
     mode = outage_mode()
     if mode == "auto":
         message += "\nOutage-day gate: following the profile's outage windows."
+    elif not body["outages"]:
+        message += (
+            f"\nNote: outage-days mode is `{mode}`, so the overnight sunrise target still uses the morning "
+            "preserve threshold even though this profile declares no scheduled cuts. "
+            "Run `set-outage-days auto` to follow the profile."
+        )
     elif _has_weekend_outage(body["outages"]) and mode != "all":
         message += (
             f"\nWarning: outage-days mode is `{mode}`, so weekend preserve jobs will be skipped. "

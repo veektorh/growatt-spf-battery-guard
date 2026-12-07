@@ -24,8 +24,8 @@ def _profile_windows(schedule: dict[str, Any] | None = None) -> tuple[str | None
     """Active profile name and its outage windows, when the schedule defines a profile."""
     schedule = schedule if schedule is not None else validate_schedule()
     profile = str(schedule.get("active_profile") or "").strip()
-    windows = schedule.get("outage_windows") or []
-    if not profile or not windows:
+    windows = schedule.get("outage_windows")
+    if not profile or windows is None:
         return None, []
     return profile, list(windows)
 
