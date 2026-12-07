@@ -576,5 +576,44 @@ class ShippedEstate18hTests(unittest.TestCase):
                 )
 
 
+class Estate24hProfileTests(unittest.TestCase):
+    """estate-24h must declare no cuts or pre-cut jobs while keeping shared jobs active."""
+
+    def test_shipped_estate_24h_declares_no_cuts_or_profile_jobs(self):
+        document = load_schedule_document()
+        self.assertIn("estate-24h", document["profiles"])
+        profile = document["profiles"]["estate-24h"]
+        self.assertEqual(profile["outages"], [])
+        self.assertEqual(profile["jobs"], [])
+        self.assertEqual(format_outage_windows(profile["outages"]), "none")
+
+        resolved = validate_schedule(profile="estate-24h")
+        self.assertEqual(resolved["active_profile"], "estate-24h")
+        self.assertEqual(resolved["outage_windows"], [])
+        commands = {job["command"] for job in resolved["jobs"]}
+        self.assertNotIn("preserve-battery", commands)
+        self.assertIn("auto-topup-check", commands)
+        self.assertIn("health-check", commands)
+        self.assertIn("morning-watch", commands)
+
+    def test_set_profile_notes_manual_outage_mode_for_zero_outage_profile(self):
+        document = load_schedule_document()
+        with patch(
+            "growatt_guard.schedule_profiles.load_schedule_document", return_value=document
+        ), patch("growatt_guard.schedule_profiles.write_schedule_profile_state"), patch(
+            "growatt_guard.schedule_profiles.send_discord_message"
+        ) as send_mock, patch(
+            "growatt_guard.schedule_profiles.outage_mode", return_value="all"
+        ), redirect_stdout(
+            StringIO()
+        ):
+            rc = command_set_profile(make_config(), "estate-24h")
+        self.assertEqual(rc, 0)
+        message = send_mock.call_args[0][1]
+        self.assertIn("Outages: none", message)
+        self.assertIn("overnight sunrise target still uses the morning preserve threshold", message)
+        self.assertIn("set-outage-days auto", message)
+
+
 if __name__ == "__main__":
     unittest.main()

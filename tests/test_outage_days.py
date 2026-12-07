@@ -106,6 +106,7 @@ class OutageGateResolutionTests(unittest.TestCase):
         ],
     }
     NO_PROFILE = {"active_profile": None, "outage_windows": []}
+    TWENTY_FOUR_H = {"active_profile": "estate-24h", "outage_windows": []}
 
     def test_auto_follows_a_weekday_only_profile(self):
         from growatt_guard.outage_days import today_is_outage_day
@@ -129,6 +130,13 @@ class OutageGateResolutionTests(unittest.TestCase):
         from growatt_guard.outage_days import today_is_outage_day
 
         self.assertTrue(today_is_outage_day("auto", dt.datetime(2026, 11, 7), schedule=self.NO_PROFILE))
+
+    def test_auto_follows_a_zero_outage_profile(self):
+        from growatt_guard.outage_days import outage_gate_source, today_is_outage_day
+
+        self.assertFalse(today_is_outage_day("auto", dt.datetime(2026, 11, 10), schedule=self.TWENTY_FOUR_H))
+        self.assertFalse(today_is_outage_day("auto", dt.datetime(2026, 11, 7), schedule=self.TWENTY_FOUR_H))
+        self.assertEqual(outage_gate_source("auto", schedule=self.TWENTY_FOUR_H), "profile:estate-24h")
 
     def test_manual_weekdays_overrides_profile_windows(self):
         from growatt_guard.outage_days import today_is_outage_day
