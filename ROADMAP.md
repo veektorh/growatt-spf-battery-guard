@@ -1,6 +1,6 @@
 # Growatt Guard Roadmap
 
-Last reviewed: 2026-12-04
+Last reviewed: 2026-12-07
 
 This is the working backlog for Growatt Guard. Priorities favor inverter safety,
 low Growatt API pressure, trustworthy decisions, and clear operations before
@@ -361,8 +361,8 @@ fired it. Keep the N-numbers so older notes still resolve.
 
 ### N34. Replace the daily manual morning read with automated watch triggers and a weekly read
 
-- Status: shipped 2026-12-04 (read-only; changes no inverter mode timing), watch
-  standing until the first scheduled run is confirmed in production.
+- Status: shipped 2026-12-04 (PR #164, read-only; changes no inverter mode
+  timing), **watch satisfied and closed 2026-12-07**.
 - Why: the daily manual read existed to verify each tuning change (N17–N33) on
   the next morning. By 2026-12-04 Next Up was empty, N26, N28 and N32 were
   closed, N30 had 2 of its 3 qualifying mornings, and N5, N29 and N31 were
@@ -412,12 +412,20 @@ fired it. Keep the N-numbers so older notes still resolve.
   has installed the `12:20` job, and the first scheduled run has written
   `state/morning_watch.json` for its date. A clean morning should show
   `"fired": []` and no Discord post.
+- Watch closed, 2026-12-07: release `6e552e467479` is deployed, `20 12 * * *`
+  `run-scheduled morning-watch` is installed in cron (`CRON_TZ=Africa/Lagos`),
+  and `state/morning_watch.json` records the first scheduled run on `2026-12-06`
+  at `12:20` local (`2026-12-06T11:20:02+00:00`) with `"fired": []` and
+  `"sent": null` (no Discord post). Replays of `2026-12-04`, `2026-12-05`,
+  `2026-12-06`, and `2026-12-07` are all `Clean: no watch condition fired`, and
+  `health-check` is all `[OK]`.
 
 ### N30. Lower dry-season `normal` preserve threshold from 40% to 35%
 
 - Status: shipped 2026-12-01 at the owner's direction (`DRY_SEASON_THRESHOLDS["normal"]`
   `40.0 -> 35.0` in `growatt_guard/weather.py`, keeping `rainy/cloudy` at `45.0`);
-  watch standing for the next three post-deploy part-cloud `normal` mornings.
+  **watch satisfied and closed 2026-12-07** (3 of 3 post-deploy `normal` `35%`
+  mornings clean).
 - Why / Evidence: owner preference (2026-11-25) is comfortable arriving around
   `35–38%` at 08:00 on normal dry-season mornings to buy less overnight grid
   (~`1.5 kWh`/night on unclamped nights) rather than paying for extra morning
@@ -537,6 +545,49 @@ fired it. Keep the N-numbers so older notes still resolve.
   no-hold projection at the cut was `38%`. The count stays at 2 of 3. Under
   N34 the remaining qualifying morning is picked up by the watch trigger
   instead of a daily read.
+- Post-deploy watch read 3 of 3, 2026-12-05 (part-cloud `normal` `35%`):
+  overnight, the `18:00` plan (`44%` start, `365 min` to unclamped `83.54%` on
+  `1789 W` weekday hourly median, `1950 W` planned rate, sizing to `48%` from
+  `45%` rainy/cloudy) closed `topup-target-reached` at `00:04` (`364 min`,
+  `84%`, `1978 W` implied rate) and drained at `~1674 W` SOC-implied (`1722 W`
+  sampled mean load, `1851 W` mean discharge) to `~47%` at sunrise `06:42`
+  (`-1` point vs target). All four pre-cut preserve rows (`06:00` `51%`,
+  `06:30` `49%`, `06:40` `48%`, `07:00` `46%`) read `normal` `35%` and were
+  `no-change` (projected `39–42%`), so `0` morning holds ran. Two brief cuts
+  occurred (`07:31–07:46` at `43% -> 42%`, scheduled `08:01–08:16` at
+  `41% -> 40%`, `+5` points above `35%`). Morning sun was slow (PV stayed below
+  load until `10:31` at `1427 W` vs `1382 W`, charging by `10:46` at `2005 W`
+  vs `1694 W`), draining to a `32%` trough before `11:05` preserve (`normal`
+  `35%`) ran a `32 min` hold (`32% -> 38%`) ahead of the afternoon window.
+  `morning-watch` replay is clean. With `2026-12-02` (`39%`/`40%`),
+  `2026-12-03` (`44%`), and `2026-12-05` (`41%`/`40%`) all clean, N30's
+  three-morning post-deploy watch is satisfied and closed.
+- Weekly drift check, 2026-12-06 and 2026-12-07 (both `rainy/cloudy` `45%`,
+  clean):
+  - `2026-12-06`: `18:00` plan (`45%` start, `330 min` to unclamped `80.69%` on
+    `1775 W` weekend hourly median, sizing to `38%` from `35%`) closed
+    `topup-target-reached` at `23:30` (`330 min`, `81%`, `1964 W` implied),
+    drained at `~1581 W` SOC-implied (`1565 W` mean load, `1680 W` mean
+    discharge) to `~44%` (`+6` over `38%`, inside the variance floor;
+    counterfactual `~76.5%` end SOC / ~`40 min`). Morning flipped to
+    `rainy/cloudy` `45%`: `06:00` (`46%`) deferred cleanly; `06:30` (`44%`) ran
+    one bounded hold (`35 min`, `44% -> 48%`, ending `07:05` past `07:00`, so
+    N29 held to 1 hold); `08:00` started `44%` with no observed cut and PV
+    crossing load between `08:21` and `08:36`.
+  - `2026-12-07`: `18:00` plan (`82%` start, `193 min` to clamped `100%` on
+    `1733 W` weekend hourly median, sizing to `48%` from `45%`) closed
+    `topup-target-reached` at `20:40` (`160 min`, `100%`, `2025 W` implied) and
+    drained on a quiet Sunday night at `~1320 W` SOC-implied (`1242 W` mean
+    load, `1325 W` mean discharge) to `56%` at `06:40` (`+8` over `48%`;
+    clamped quiet-night outlier, no estimate lever). All four pre-cut rows
+    (`58%`–`54%`, `rainy/cloudy` `45%`) were `no-change` with `0` holds —
+    `07:00` cleanly clamped a `2576 W` spike (`1.6x` 80th percentile `1637 W`)
+    to the `1472 W` hourly median (N26). `08:00` started `52%`–`53%` with no
+    observed cut and PV crossing load by `07:40` (`776 W` vs `759 W`).
+  - No systematic drift in the 14-day hourly profile (`21.6 kWh` / `1802 W`
+    weekday+weekend avg; weekday `22.1 kWh`, weekend `19.2 kWh` vs `22.5 kWh`
+    bands) or evening charge rate (`1964–2025 W` actual vs `1950 W` planned);
+    no mode-timing change proposed.
 - Rescoped, 2026-11-26, after N31: the trace-rain fix already moves the clear
   mornings to the sunny `35%`, so N30 now covers only the part-cloud mornings
   that stay `normal` (cloud `36–69%`). The forecasts at the last pre-cut job
@@ -1234,18 +1285,21 @@ against the 2026-11-22/23 snapshots and that day's cached forecast, the shaped
 figure reads 7.0 kWh at 14:10 instead of 12.6. Full-day totals are unchanged;
 the change is dashboard presentation only, not mode timing.
 
-N30 shipped on 2026-12-01 at the owner's direction: `DRY_SEASON_THRESHOLDS["normal"]`
-moved from `40.0` to `35.0` in `growatt_guard/weather.py` (keeping `rainy/cloudy`
-at `45.0` and `sunny` at `35.0`) after five measured part-cloud `normal` mornings
-(`11-19`, `11-20`, `11-24`, `11-25`, `11-26`) were all PV-positive by ~`08:00`.
-N30 and N5 both moved to `Standing Watches` (N30 watching three post-deploy
-part-cloud `normal` mornings; N5 remaining a passive watch for a natural
-`topup-complete-deferred` occurrence).
+N30 watch closed on 2026-12-07 (shipped 2026-12-01 at the owner's direction):
+`DRY_SEASON_THRESHOLDS["normal"]` moved from `40.0` to `35.0` in
+`growatt_guard/weather.py` (keeping `rainy/cloudy` at `45.0` and `sunny` at
+`35.0`) after five measured part-cloud `normal` mornings (`11-19`, `11-20`,
+`11-24`, `11-25`, `11-26`) were all PV-positive by ~`08:00`. Verified across
+three clean post-deploy `normal` `35%` mornings (`2026-12-02` `39%`/`40%`,
+`2026-12-03` `44%`, `2026-12-05` `41%`/`40%`); N5 remains a passive watch in
+`Standing Watches` for a natural `topup-complete-deferred` occurrence.
 
-N34 shipped on 2026-12-04: the read-only `morning-watch` job at `12:20` replaces
-the daily manual morning read. It posts only when an open watch condition fires.
-The manual read now runs when it posts, after a mode-timing change, or weekly.
-Moved to `Standing Watches` until the first scheduled run is confirmed.
+N34 watch closed on 2026-12-07 (shipped 2026-12-04, PR #164): the read-only
+`morning-watch` job at `12:20` replaces the daily manual morning read, posting
+only when an open watch condition fires. Confirmed in production on release
+`6e552e467479` with cron installed and `state/morning_watch.json` recording a
+clean `2026-12-06` `12:20` run (`"fired": []`, `"sent": null`). The manual read
+now runs when it posts, after a mode-timing change, or weekly.
 
 N26 watch closed on 2026-11-27 (shipped 2026-11-23, PR #138): three
 consecutive cut mornings landed within three points of the `07:00` projection
