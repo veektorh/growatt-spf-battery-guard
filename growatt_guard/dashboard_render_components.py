@@ -3,7 +3,7 @@ import datetime as dt
 import html
 from typing import Any
 
-from growatt_guard.utility_units import format_energy_rate, format_money
+from growatt_guard.utility_units import fixed_share_text, format_energy_rate, format_money
 
 def esc(value: Any) -> str:
     return html.escape(str(value), quote=True)
@@ -382,7 +382,16 @@ def _render_utility_units_panel(report: dict[str, Any] | None) -> str:
     }.get(str(report.get("level") or ""), "badge-neutral")
     burn = report.get("burn")
     stats = [
-        ("Meter balance", f"{current['balance']:g} units", f"read {_short_moment_text(current['at'])}"),
+        (
+            "Meter balance",
+            f"{current['balance']:g} units",
+            f"read {_short_moment_text(current['at'])}"
+            + (
+                f" · about {cover['estimated_balance']:g} left now"
+                if cover and cover.get("since_reading_days")
+                else ""
+            ),
+        ),
         (
             "Burn rate",
             f"{burn['units_per_day']:g} units/day" if burn else "--",
@@ -391,12 +400,19 @@ def _render_utility_units_panel(report: dict[str, Any] | None) -> str:
         (
             "Days of cover",
             f"{cover['days']:g} days" if cover else "Unknown",
-            f"runs out {_short_date_text(cover['runs_out'])}" if cover else "Needs a burn rate",
+            f"from now · runs out {_short_date_text(cover['runs_out'])}" if cover else "Needs a burn rate",
         ),
     ]
 
     period = report.get("period") or {}
-    span = f"{_short_date_text(period.get('from'))}–{_short_date_text(period.get('to'))}"
+    # Name the span the readings actually measure, not the requested calendar range.
+    if period.get("consumed") is not None:
+        span = (
+            f"{_short_date_text(str(period['opening_at'])[:10])}–"
+            f"{_short_date_text(str(period['closing_at'])[:10])}"
+        )
+    else:
+        span = f"{_short_date_text(period.get('from'))}–{_short_date_text(period.get('to'))}"
     period_rows: list[tuple[str, str]] = []
     if period.get("consumed") is not None:
         period_rows.append(("Used", f"{period['consumed']:g} units"))
@@ -441,13 +457,8 @@ def _render_utility_units_panel(report: dict[str, Any] | None) -> str:
         cost_rows.append(
             ("Units cost", f"{format_money(money['units_cost'])} at {format_energy_rate(rate)}")
         )
-        months = money["fixed_months"]
         cost_rows.append(
-            (
-                "Fixed charge",
-                f"{format_money(money['fixed_cost'])} "
-                f"({months} month{'s' if months != 1 else ''})",
-            )
+            ("Fixed charge", f"{format_money(money['fixed_cost'])} ({fixed_share_text(money)})")
         )
         total = format_money(money["total"])
         if money.get("cost_per_unit") is not None:
