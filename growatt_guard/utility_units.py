@@ -476,18 +476,28 @@ def _inverter_split(
         )
 
 
-def _months_touched(start: dt.date, end: dt.date) -> int:
-    """Calendar months a period touches, since the fixed charge bills monthly."""
-    count = 0
-    cursor = start.replace(day=1)
-    while cursor <= end:
-        count += 1
-        cursor = (
+def _month_share(start: dt.date, end: dt.date) -> tuple[int, float, int]:
+    """Days in ``[start, end)``, the share of a month they make, and the month's length.
+
+    The fixed charge bills monthly, so a period carries each month's charge in
+    proportion to the days it covers in that month: six December days carry 6/31
+    of December's charge, not the whole of it. The length is the last month's,
+    for labelling a single-month period.
+    """
+    days = max(0, (end - start).days)
+    share = 0.0
+    cursor = start
+    month_days = 0
+    while cursor < end:
+        next_month = (
             dt.date(cursor.year + 1, 1, 1)
             if cursor.month == 12
             else dt.date(cursor.year, cursor.month + 1, 1)
         )
-    return count
+        month_days = (next_month - cursor.replace(day=1)).days
+        share += (min(end, next_month) - cursor).days / month_days
+        cursor = next_month
+    return days, share, month_days
 
 
 def _money_view(
@@ -502,6 +512,8 @@ def _money_view(
         "paid_rate": None,
         "tariff": None,
         "units_cost": None,
+        "fixed_days": None,
+        "fixed_month_days": None,
         "fixed_months": None,
         "fixed_cost": None,
         "total": None,
@@ -538,11 +550,13 @@ def _money_view(
         return money, notes
 
     units_cost = period["consumed"] * tariff["rate"]
-    fixed_months = _months_touched(opening_day, closing_day)
+    fixed_days, fixed_months, month_days = _month_share(opening_day, closing_day)
     fixed_cost = fixed_months * tariff["fixed"]
     total = units_cost + fixed_cost
     money["units_cost"] = round(units_cost, 2)
-    money["fixed_months"] = fixed_months
+    money["fixed_days"] = fixed_days
+    money["fixed_month_days"] = month_days
+    money["fixed_months"] = round(fixed_months, 3)
     money["fixed_cost"] = round(fixed_cost, 2)
     money["total"] = round(total, 2)
     if period["consumed"] > 0:
@@ -649,12 +663,25 @@ def build_utility_report(
             "age_hours": round(age_hours, 1),
         }
         if burn is not None and burn["units_per_day"] > 0:
-            cover_days = latest["balance"] / burn["units_per_day"]
+            # Cover runs from now, not from the reading: the balance keeps falling
+            # at the burn rate between readings.
+            rate = burn["units_per_day"]
+            since_reading = age_hours / 24.0
+            from_reading = latest["balance"] / rate
+            cover_days = max(0.0, from_reading - since_reading)
+            estimated = max(0.0, latest["balance"] - rate * since_reading)
             cover = {
                 "days": round(cover_days, 1),
-                "runs_out": (_at(latest) + dt.timedelta(days=cover_days)).date().isoformat(),
+                "runs_out": (_at(latest) + dt.timedelta(days=from_reading)).date().isoformat(),
+                "estimated_balance": round(estimated),
+                "since_reading_days": round(since_reading, 1),
             }
             level = "watch" if cover_days < LOW_COVER_DAYS else "ok"
+            if cover_days == 0:
+                notes.append(
+                    "At the measured burn rate the units have run out since the last reading; "
+                    "record the meter balance."
+                )
         else:
             level = "unknown"
 
@@ -711,6 +738,16 @@ def format_money(value: Any) -> str:
     return f"{CURRENCY_SYMBOL}{value:,.2f}".rstrip("0").rstrip(".")
 
 
+def fixed_share_text(money: dict[str, Any]) -> str:
+    """How much of the monthly fixed charge a period carries, e.g. ``6 of 31 days``."""
+    days = money.get("fixed_days") or 0
+    month_days = money.get("fixed_month_days") or 0
+    months = money.get("fixed_months") or 0
+    if months <= 1 and month_days and abs(days / month_days - months) < 1e-3:
+        return f"{days} of {month_days} days"
+    return f"{days} days · {months:.2f} months"
+
+
 def format_energy_rate(value: Any) -> str:
     return f"{format_money(value)}/kWh"
 
@@ -751,13 +788,19 @@ def format_utility_report(report: dict[str, Any]) -> str:
         lines.append("Burn      not enough readings yet")
     cover = report.get("cover")
     if cover:
-        lines.append(f"Cover     {cover['days']:g} days · runs out {_short_date(cover['runs_out'])}")
+        line = f"Cover     {cover['days']:g} days · runs out {_short_date(cover['runs_out'])}"
+        if cover.get("since_reading_days"):
+            line += f" · about {cover['estimated_balance']:g} units left now"
+        lines.append(line)
     else:
         lines.append("Cover     unknown without a measured burn rate")
 
     period = report["period"]
     if period["consumed"] is not None:
-        header = f"Period    {period['from']} to {period['to']}: {_units(period['consumed'])} used"
+        header = (
+            f"Period    {str(period['opening_at'])[:10]} to {str(period['closing_at'])[:10]}: "
+            f"{_units(period['consumed'])} used"
+        )
         lines.append(header + f" · bought {_units(period['purchased'])}")
         split = []
         if period["inverter_units"] is not None:
@@ -809,10 +852,8 @@ def format_utility_report(report: dict[str, Any]) -> str:
             f"Cost      {_units(period['consumed'])} at {format_energy_rate(rate)} = "
             f"{format_money(money['units_cost'])}"
         )
-        months = money["fixed_months"]
         lines.append(
-            f"          fixed {format_money(money['fixed_cost'])} "
-            f"({months} month{'s' if months != 1 else ''}) · "
+            f"          fixed {format_money(money['fixed_cost'])} ({fixed_share_text(money)}) · "
             f"total {format_money(money['total'])}"
             + (
                 f" ({format_energy_rate(money['cost_per_unit'])} used)"

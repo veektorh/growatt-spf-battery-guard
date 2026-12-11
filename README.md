@@ -382,7 +382,8 @@ is a new dated row and past months keep their own rate:
 ```
 
 A period's cost is `units used x the rate effective on its closing reading`,
-plus one monthly fixed charge for every calendar month the period touches. The
+plus the monthly fixed charge pro-rated by the days the period covers in each
+month (six December days carry 6/31 of December's charge). The
 fixed charge is modelled as cash billed and is not deducted from the meter, so
 it never enters the units, the burn rate or the inverter split. A rate change
 inside a period is disclosed in the report rather than silently split.

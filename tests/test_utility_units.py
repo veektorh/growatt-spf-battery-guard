@@ -79,8 +79,10 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(report["period"]["outside_pct"], 37.5)
         self.assertEqual(report["period"]["inverter_days"], {"covered": 20, "expected": 20})
         self.assertEqual(report["burn"]["units_per_day"], 15.2)
-        self.assertEqual(report["cover"]["days"], 18.4)
+        # 280 / 15.2 = 18.4 days from the 08:00 reading, less the 4 hours since.
+        self.assertEqual(report["cover"]["days"], 18.3)
         self.assertEqual(report["cover"]["runs_out"], "2026-12-10")
+        self.assertEqual(report["cover"]["estimated_balance"], 277)
         self.assertEqual(report["level"], "ok")
         self.assertEqual(report["ledger"], {
             "events": 3,
@@ -89,6 +91,32 @@ class ReportTests(unittest.TestCase):
             "first": "2026-11-01T07:00+01:00",
             "last": "2026-11-22T08:00+01:00",
         })
+
+    def test_cover_counts_down_from_now_between_readings(self):
+        later = NOW + dt.timedelta(days=10)
+        report = build_utility_report(_month_events(), now=later, tz=WAT, month="2026-12")
+        cover = report["cover"]
+        # 18.4 days from the 22 Nov reading, 10.2 of them already gone.
+        self.assertEqual(cover["days"], 8.3)
+        self.assertEqual(cover["runs_out"], "2026-12-10")
+        self.assertEqual(cover["estimated_balance"], 125)
+        self.assertEqual(report["level"], "ok")
+
+    def test_cover_reaches_zero_and_asks_for_a_reading(self):
+        later = NOW + dt.timedelta(days=25)
+        report = build_utility_report(_month_events(), now=later, tz=WAT, month="2026-12")
+        self.assertEqual(report["cover"]["days"], 0)
+        self.assertEqual(report["cover"]["estimated_balance"], 0)
+        self.assertEqual(report["level"], "watch")
+        self.assertTrue(any("run out since the last reading" in note for note in report["notes"]))
+
+    def test_period_label_names_the_measured_span_not_the_requested_range(self):
+        report = build_utility_report(
+            _month_events(), now=dt.datetime(2026, 11, 28, 12, 0, tzinfo=WAT), tz=WAT
+        )
+        self.assertEqual(report["range"]["to"], "2026-11-28")
+        self.assertIn("01 Nov–22 Nov", _render_utility_units_panel(report))
+        self.assertIn("Period    2026-11-01 to 2026-11-22", format_utility_report(report))
 
     def test_supply_mix_counts_only_days_with_both_solar_and_grid(self):
         rows = _daily_rows()
@@ -225,7 +253,8 @@ class ReportTests(unittest.TestCase):
         self.assertIn("280 units", html)
         self.assertIn("Outside inverter", html)
         self.assertIn("120 units", html)
-        self.assertIn("18.4 days cover", html)
+        self.assertIn("18.3 days cover", html)
+        self.assertIn("01 Nov–22 Nov", html)
         self.assertIn('action="/api/utility-units"', html)
         self.assertIn('name="kind" value="reading"', html)
         self.assertIn('name="kind" value="topup"', html)
@@ -448,12 +477,14 @@ class MoneyTests(unittest.TestCase):
         self.assertEqual(money["paid_rate"], 228)
         self.assertEqual(money["tariff"]["rate"], 228)
         self.assertEqual(money["units_cost"], 72960)
-        self.assertEqual(money["fixed_months"], 1)
-        self.assertEqual(money["fixed_cost"], 100000)
-        self.assertEqual(money["total"], 172960)
-        self.assertEqual(money["cost_per_unit"], 540.5)
+        # 01 Nov to 22 Nov carries 21 of November's 30 days of the fixed charge.
+        self.assertEqual(money["fixed_days"], 21)
+        self.assertEqual(money["fixed_months"], 0.7)
+        self.assertEqual(money["fixed_cost"], 70000)
+        self.assertEqual(money["total"], 142960)
+        self.assertEqual(money["cost_per_unit"], 446.75)
 
-    def test_fixed_charge_counts_every_month_the_period_touches(self):
+    def test_fixed_charge_is_prorated_across_the_months_the_period_spans(self):
         events = _events(
             [
                 {"kind": "reading", "at": "2026-10-15T07:00:00+01:00", "balance": 500},
@@ -463,9 +494,25 @@ class MoneyTests(unittest.TestCase):
         report = build_utility_report(
             events, now=NOW, tz=WAT, month="2026-11", tariff_rates=self.TARIFF
         )
-        self.assertEqual(report["money"]["fixed_months"], 2)
-        self.assertEqual(report["money"]["fixed_cost"], 200000)
+        # 17 of October's 31 days plus 21 of November's 30.
+        self.assertEqual(report["money"]["fixed_days"], 38)
+        self.assertEqual(report["money"]["fixed_months"], 1.248)
+        self.assertEqual(report["money"]["fixed_cost"], 124838.71)
+        self.assertIn("38 days · 1.25 months", format_utility_report(report))
         self.assertEqual(report["money"]["units_cost"], 50160)
+
+    def test_short_period_names_its_days_of_the_month(self):
+        events = _events(
+            [
+                {"kind": "reading", "at": "2026-12-01T12:00:00+01:00", "balance": 753},
+                {"kind": "reading", "at": "2026-12-07T12:50:00+01:00", "balance": 557},
+            ]
+        )
+        report = build_utility_report(
+            events, now=dt.datetime(2026, 12, 11, 18, 0, tzinfo=WAT), tz=WAT, tariff_rates=self.TARIFF
+        )
+        self.assertEqual(report["money"]["fixed_cost"], 19354.84)
+        self.assertIn("(6 of 31 days)", format_utility_report(report))
 
     def test_mid_period_rate_change_uses_the_closing_rate_and_says_so(self):
         rates = [
@@ -499,11 +546,13 @@ class MoneyTests(unittest.TestCase):
         text = format_utility_report(report)
         self.assertIn("Paid      ₦22,800 for 100 units · ₦228/kWh", text)
         self.assertIn("Cost      320 units at ₦228/kWh = ₦72,960", text)
-        self.assertIn("total ₦172,960 (₦540.5/kWh used)", text)
+        self.assertIn("fixed ₦70,000 (21 of 30 days)", text)
+        self.assertIn("total ₦142,960 (₦446.75/kWh used)", text)
 
         html = _render_utility_units_panel(report)
         self.assertIn("Total cost", html)
-        self.assertIn("₦172,960", html)
+        self.assertIn("₦142,960", html)
+        self.assertIn("₦70,000 (21 of 30 days)", html)
         self.assertIn("Fixed charge", html)
         self.assertIn('id="utility-tariff-form"', html)
         self.assertIn("Tariff: ₦228/kWh", html)
