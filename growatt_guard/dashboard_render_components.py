@@ -300,15 +300,19 @@ def _short_moment_text(value: Any) -> str:
 
 def _utility_units_form() -> str:
     return (
-        '<form class="units-form" id="utility-units-form" method="post" action="/api/utility-units">'
+        '<form class="units-form units-entry" id="utility-units-form" method="post" action="/api/utility-units">'
+        '<fieldset class="units-fieldset"><legend>Record a reading</legend>'
         '<label>Meter balance <input name="balance" type="number" step="0.1" min="0" '
         'inputmode="decimal" placeholder="280"></label>'
         '<button type="submit" name="kind" value="reading" class="pill profile-button">Save reading</button>'
+        "</fieldset>"
+        '<fieldset class="units-fieldset"><legend>Record a top-up</legend>'
         '<label>Units bought <input name="units" type="number" step="0.1" min="0" '
         'inputmode="decimal" placeholder="100"></label>'
         '<label>Cost ₦ <input name="cost" type="number" step="0.01" min="0" '
         'inputmode="decimal" placeholder="optional"></label>'
         '<button type="submit" name="kind" value="topup" class="pill profile-button">Save top-up</button>'
+        "</fieldset>"
         "</form>"
     )
 
@@ -376,38 +380,31 @@ def _render_utility_units_panel(report: dict[str, Any] | None) -> str:
         "ok": "badge-ok",
         "watch": "badge-warn",
     }.get(str(report.get("level") or ""), "badge-neutral")
-    rows: list[tuple[str, str]] = [
-        (
-            "Meter balance",
-            f"{current['balance']:g} units · {_short_moment_text(current['at'])}",
-        )
-    ]
     burn = report.get("burn")
-    rows.append(
+    stats = [
+        ("Meter balance", f"{current['balance']:g} units", f"read {_short_moment_text(current['at'])}"),
         (
             "Burn rate",
-            f"{burn['units_per_day']:g} units/day over {burn['days']:g} days"
-            if burn
-            else "Need a second reading",
-        )
-    )
-    rows.append(
+            f"{burn['units_per_day']:g} units/day" if burn else "--",
+            f"over {burn['days']:g} days" if burn else "Need a second reading",
+        ),
         (
             "Days of cover",
-            f"{cover['days']:g} days · runs out {_short_date_text(cover['runs_out'])}"
-            if cover
-            else "Unknown",
-        )
-    )
+            f"{cover['days']:g} days" if cover else "Unknown",
+            f"runs out {_short_date_text(cover['runs_out'])}" if cover else "Needs a burn rate",
+        ),
+    ]
+
     period = report.get("period") or {}
     span = f"{_short_date_text(period.get('from'))}–{_short_date_text(period.get('to'))}"
+    period_rows: list[tuple[str, str]] = []
     if period.get("consumed") is not None:
-        rows.append(("This period", f"{span}: {period['consumed']:g} units used"))
-        rows.append(("Bought", f"{period['purchased']:g} units"))
+        period_rows.append(("Used", f"{period['consumed']:g} units"))
+        period_rows.append(("Bought", f"{period['purchased']:g} units"))
         if period.get("inverter_units") is not None:
             days = period.get("inverter_days") or {}
             pct = f" · {period['inverter_pct']:g}%" if period.get("inverter_pct") is not None else ""
-            rows.append(
+            period_rows.append(
                 (
                     "Inverter grid",
                     f"{period['inverter_units']:g} units{pct} "
@@ -416,10 +413,10 @@ def _render_utility_units_panel(report: dict[str, Any] | None) -> str:
             )
         if period.get("outside_units") is not None:
             pct = f" · {period['outside_pct']:g}%" if period.get("outside_pct") is not None else ""
-            rows.append(("Outside inverter", f"{period['outside_units']:g} units{pct}"))
+            period_rows.append(("Outside inverter", f"{period['outside_units']:g} units{pct}"))
         mix = period.get("supply_mix")
         if mix:
-            rows.append(
+            period_rows.append(
                 (
                     "Supply mix",
                     f"PV {mix['pv_pct']:g}% · grid {mix['grid_pct']:g}% "
@@ -427,23 +424,25 @@ def _render_utility_units_panel(report: dict[str, Any] | None) -> str:
                 )
             )
     elif period:
-        rows.append(("This period", f"{span}: not measurable yet"))
+        period_rows.append(("Used", "Not measurable yet"))
     previous = report.get("previous")
     if previous:
-        rows.append(("Same days last month", f"{previous['consumed']:g} units used"))
+        period_rows.append(("Same days last month", f"{previous['consumed']:g} units used"))
+
+    cost_rows: list[tuple[str, str]] = []
     money = report.get("money") or {}
     if money.get("paid") is not None:
         paid = f"{format_money(money['paid'])} for {money['paid_units']:g} units"
         if money.get("paid_rate") is not None:
             paid += f" · {format_energy_rate(money['paid_rate'])}"
-        rows.append(("Paid", paid))
+        cost_rows.append(("Paid", paid))
     if money.get("total") is not None:
         rate = money["tariff"]["rate"]
-        rows.append(
+        cost_rows.append(
             ("Units cost", f"{format_money(money['units_cost'])} at {format_energy_rate(rate)}")
         )
         months = money["fixed_months"]
-        rows.append(
+        cost_rows.append(
             (
                 "Fixed charge",
                 f"{format_money(money['fixed_cost'])} "
@@ -453,7 +452,18 @@ def _render_utility_units_panel(report: dict[str, Any] | None) -> str:
         total = format_money(money["total"])
         if money.get("cost_per_unit") is not None:
             total += f" · {format_energy_rate(money['cost_per_unit'])} used"
-        rows.append(("Total cost", total))
+        cost_rows.append(("Total cost", total))
+
+    groups = []
+    if period_rows:
+        heading = f'This period <span>{esc(span)}</span>' if period else "This period"
+        groups.append(
+            f'<section class="units-group"><h3>{heading}</h3><dl class="kv">{_kv_rows(period_rows)}</dl></section>'
+        )
+    if cost_rows:
+        groups.append(
+            f'<section class="units-group"><h3>Cost</h3><dl class="kv">{_kv_rows(cost_rows)}</dl></section>'
+        )
 
     footer = "One unit is one kWh. Purchases are top-ups, not consumption; a period needs a reading at each end."
     notes = " ".join(report.get("notes") or [])
@@ -462,12 +472,25 @@ def _render_utility_units_panel(report: dict[str, Any] | None) -> str:
     return (
         '<article class="panel" id="utility-units">'
         f'<div class="eyebrow"><h2>Utility Units</h2>{_inline_badge(badge_text, badge_class)}</div>'
-        f'<dl class="kv">{_kv_rows(rows)}</dl>'
+        f'<div class="units-stats">{_units_stats(stats)}</div>'
+        + (f'<div class="units-groups">{"".join(groups)}</div>' if groups else "")
         + _utility_units_form()
         + _utility_tariff_form(report)
         + '<span class="muted small" id="utility-units-status" role="status" aria-live="polite"></span>'
         + f'<p class="muted small">{esc(footer)}</p>'
         "</article>"
+    )
+
+
+def _units_stats(stats: list[tuple[str, str, str]]) -> str:
+    """Headline figures for the Utility Units panel, styled like the Energy Trend summary cards."""
+    return "".join(
+        '<div class="trend-stat">'
+        f'<span class="trend-stat-label">{esc(label)}</span>'
+        f'<b class="trend-stat-value">{esc(value)}</b>'
+        f'<span class="trend-stat-sub">{esc(sub)}</span>'
+        "</div>"
+        for label, value, sub in stats
     )
 
 
