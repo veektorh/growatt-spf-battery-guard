@@ -232,7 +232,8 @@
     .segmented button + button { border-left: 1px solid var(--line-soft); }
     .segmented button[aria-pressed="true"] { background: var(--accent); color: #fff; }
     .stepper button:not(:disabled):hover, .segmented button[aria-pressed="false"]:hover { color: var(--accent); }
-    #energy-trend-chart { height: 240px; }
+    #energy-trend-chart { height: 320px; margin-top: 10px; }
+    @media (max-width: 980px) { #energy-trend-chart { height: 280px; } }
     .trend-summary { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line-soft); }
     .trend-summary-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
     .trend-stat { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border: 1px solid var(--line-soft); border-radius: 6px; background: var(--raised); }

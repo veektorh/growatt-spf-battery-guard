@@ -26,9 +26,18 @@
         for (let i = 0; i < steps.length; i++) if (value <= steps[i]) return steps[i];
         /* Above 100, round up to 1, 2, 2.5 or 5 times a power of ten so the midline stays readable. */
         const scale = Math.pow(10, Math.floor(Math.log10(value)));
-        const mults = [1, 2, 2.5, 5, 10];
+        const mults = [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10];
         for (let i = 0; i < mults.length; i++) if (value <= mults[i] * scale) return mults[i] * scale;
         return 10 * scale;
+      }
+
+      /* The most gridline steps (5 down to 2) that divide max into round 1, 2, 2.5, 3, 4 or 5 x 10^n numbers. */
+      function niceSteps(max) {
+        for (let k = 5; k >= 2; k--) {
+          const step = max / k, mag = Math.pow(10, Math.floor(Math.log10(step))), lead = step / mag;
+          if ([1, 2, 2.5, 3, 4, 5].some(function (v) { return Math.abs(lead - v) < 1e-9; })) return k;
+        }
+        return 2;
       }
 
       function tipHtml(title, rows) {
@@ -113,7 +122,9 @@
         });
       }
 
-      /* options.mode is "stack" or "group"; options.tick is an optional series drawn as a line across each bar. */
+      /* options.mode is "stack" or "group"; options.tick is an optional series drawn as a line across each bar
+         (options.tick.c colours it, default ink). options.yTicks sets how many gridline steps sit above zero
+         (default 2) and options.unit labels the axis. */
       function drawBarChart(id, labels, series, options) {
         const host = document.getElementById(id);
         if (!host) return;
@@ -123,7 +134,7 @@
         const hasValues = series.some(function (s) { return s.values.some(isNum); });
         if (n === 0 || !hasValues) { showEmpty(host); return; }
         const fmt = options.fmt || fmtKwh;
-        const m = { l: 30, r: 6, t: 8, b: 20 }, band = (W - m.l - m.r) / n;
+        const m = { l: Math.max(30, String(Math.round(options.yMax)).length * 7 + 10), r: 6, t: options.unit ? 24 : 8, b: 20 }, band = (W - m.l - m.r) / n;
         const y = function (v) { return m.t + (H - m.t - m.b) * (1 - clamp(v, 0, options.yMax) / options.yMax); };
         const base = y(0);
         /* A bar from y0 (bottom) up to y1 (top) with rounded top corners. */
@@ -135,10 +146,13 @@
             "H" + (bx + bw - r) + "Q" + (bx + bw) + " " + y1 + " " + (bx + bw) + " " + (y1 + r) + "V" + y0 + "Z";
         };
         let s = "";
-        [0, options.yMax / 2, options.yMax].forEach(function (t) {
+        const steps = options.yTicks || 2;
+        for (let k = 0; k <= steps; k++) {
+          const t = options.yMax * k / steps;
           s += '<line class="' + (t === 0 ? "axisline" : "gridline") + '" x1="' + m.l + '" x2="' + (W - m.r) + '" y1="' + y(t) + '" y2="' + y(t) + '"/>';
-          s += '<text x="' + (m.l - 6) + '" y="' + (y(t) + 4) + '" text-anchor="end">' + t + "</text>";
-        });
+          s += '<text x="' + (m.l - 6) + '" y="' + (y(t) + 4) + '" text-anchor="end">' + Number(t.toFixed(1)) + "</text>";
+        }
+        if (options.unit) s += '<text x="' + (m.l - 6) + '" y="' + (m.t - 14) + '" text-anchor="end">' + esc(options.unit) + "</text>";
         /* Narrow bands (a month of days on a phone) label every few bars instead of overlapping. */
         const labelEvery = Math.max(1, Math.ceil(22 / band));
         labels.forEach(function (label, i) {
@@ -161,11 +175,13 @@
                 : '<rect x="' + (cx - bw / 2) + '" y="' + y1 + '" width="' + bw + '" height="' + Math.max(0, y0 - y1) + '" fill="var(--' + se.c + ')"/>';
             });
             if (options.tick && isNum(options.tick.values[i])) {
-              const ty = y(options.tick.values[i]);
-              s += '<line x1="' + (cx - bw / 2 - 5) + '" x2="' + (cx + bw / 2 + 5) + '" y1="' + ty + '" y2="' + ty + '" stroke="var(--ink)" stroke-width="2"/>';
+              const ty = y(options.tick.values[i]), reach = Math.min(bw / 2 + 5, band / 2 - 1);
+              s += '<line x1="' + (cx - reach) + '" x2="' + (cx + reach) + '" y1="' + ty + '" y2="' + ty + '" stroke="var(--' + (options.tick.c || "ink") + ')" stroke-width="2"/>';
             }
           } else {
-            const k = series.length, bw = Math.min(14, band * 0.7 / k), gap = 2, total = bw * k + gap * (k - 1);
+            /* Keep about 40% of each band empty so neighbouring groups read as separate days. */
+            const k = series.length, gap = Math.min(3, Math.max(1, band * 0.04));
+            const bw = Math.max(1.5, Math.min(14, (band * 0.6 - gap * (k - 1)) / k)), total = bw * k + gap * (k - 1);
             series.forEach(function (se, j) {
               const v = se.values[i];
               if (isNum(v) && v > 0) s += '<path d="' + bar(cx - total / 2 + j * (bw + gap), base, y(v), bw, 4) + '" fill="var(--' + se.c + ')"/>';
@@ -180,7 +196,7 @@
           if (raw === null) { tip.hidden = true; return; }
           const i = Number(raw);
           const rows = series.map(function (se) { return { c: se.c, n: se.name, v: fmt(se.values[i]) }; });
-          if (options.tick) rows.push({ c: "ink", n: options.tick.name, v: fmt(options.tick.values[i]) });
+          if (options.tick) rows.push({ c: options.tick.c || "ink", n: options.tick.name, v: fmt(options.tick.values[i]) });
           tip.innerHTML = tipHtml(options.titles ? options.titles[i] : labels[i], rows);
           placeTip(host, tip, m.l + band * i + band / 2);
         });
@@ -331,14 +347,23 @@
             ? " Load and Utility are recorded from " + new Date(firstMeasured.date + "T12:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) + "."
             : " Load and Utility are not recorded yet.");
         }
-        drawBarChart("energy-trend-chart", data.labels, [
+        /* Three side-by-side bars need about 20px a period; narrower (a month of days on a phone),
+           stack Solar and Utility and mark Load as a line so each period stays one readable column. */
+        const host = document.getElementById("energy-trend-chart");
+        const compact = host && (host.clientWidth - 40) / Math.max(1, data.labels.length) < 20;
+        const supply = [
           { name: "Solar", c: "solar", values: data.solar },
-          { name: "Utility", c: "grid-c", values: data.utility },
-          { name: "Load", c: "load-c", values: data.load }
-        ], {
+          { name: "Utility", c: "grid-c", values: data.utility }
+        ];
+        const loadSeries = { name: "Load", c: "load-c", values: data.load };
+        const stackTotals = data.labels.map(function (_, i) {
+          return (isNum(data.solar[i]) ? data.solar[i] : 0) + (isNum(data.utility[i]) ? data.utility[i] : 0);
+        });
+        const yMax = niceMax(Math.max(1, maxOf([data.solar, data.utility, data.load, compact ? stackTotals : []])));
+        drawBarChart("energy-trend-chart", data.labels, compact ? supply : supply.concat([loadSeries]), {
           label: "Solar, Utility and load energy for " + data.periodLabel + ", grouped by " + trend.view + ", in kWh",
-          mode: "group", titles: data.titles,
-          yMax: niceMax(Math.max(1, maxOf([data.solar, data.utility, data.load])))
+          mode: compact ? "stack" : "group", titles: data.titles,
+          tick: compact ? loadSeries : null, yTicks: niceSteps(yMax), unit: "kWh", yMax: yMax
         });
         renderEnergySummary(panel, trend.view, trend.period);
       }
