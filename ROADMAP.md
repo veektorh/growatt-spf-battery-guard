@@ -1,6 +1,6 @@
 # Growatt Guard Roadmap
 
-Last reviewed: 2026-12-07
+Last reviewed: 2026-12-13
 
 This is the working backlog for Growatt Guard. Priorities favor inverter safety,
 low Growatt API pressure, trustworthy decisions, and clear operations before
@@ -16,7 +16,39 @@ Settled Decisions (answered questions) or one under Standing Watches (shipped
 acceptance conditions). Keep entries public-safe: no IDs, serials, domains, or
 credentials.
 
-_No tasks queued right now. Active post-deploy and edge-case watches live under `Standing Watches`._
+### N35. Watch the hourly-profile night estimate for a step up in overnight load
+
+- Status: **read-only watch, ready**. No change proposed; any change to the
+  estimate changes inverter mode timing and needs the owner's go-ahead.
+- Why / Evidence: `morning-watch` fired on 2026-12-13 (`estate-24h` profile,
+  sunny forecast): the night arrived at sunrise at `26%` at `06:36` against a
+  `30%` sunrise target. The 18:00 plan (`hourly profile median (weekend,
+  12.78h)`, `1596 W`) ended `topup-target-reached` at `79%` at `22:05`, which
+  was not clamped, but the house then ran `2.7-3.2 kW` until `01:20` and the
+  plan needed a second window. That `01:20` window (`1623 W` planned, same
+  source) completed `topup-target-reached` at `56%` at `02:29`, then the mean
+  discharge to `06:36` was about `2240 W` (`+38%` on plan), draining `30`
+  points in `4.1 h`. The `04:20`-`05:40` checks all ended `topup-skipped-short`
+  (`5.8`-`15.2 min` < the `20 min` minimum), as designed. The inverter took
+  grid at `06:51` at `26%`; the SBU guard (`25%`) was never reached, and the
+  grid was on all night, so no harm was done.
+- The miss is the load estimate, not the window: both windows reached target
+  at a normal rate (`implied_rate_w` `1911` and `1826`). Mean `00:00-06:00`
+  load by night: 12-07 `1140 W`, 12-08 `1099`, 12-09 `1197`, 12-10 `1119`,
+  12-11 `1135`, 12-12 `1801`, 12-13 `2232`. The five quieter nights all
+  arrived `18-24` points over target (`48-54%`). The night of 12-12 also
+  underran its 18:00 plan and needed a `04:00` `late-safety` window. The
+  14-day median therefore over-estimated for five nights and under-estimated
+  for the last two. Under the repo rule that is variance and sets a floor, not
+  a signal, unless the higher load persists.
+- Steps: on each `morning-watch` fire, or in the weekly read, add the night's
+  `00:00-06:00` mean load and the sunrise SOC against target here. Count only
+  nights whose plan used `hourly profile median`.
+- Done when: either (a) three more comparable nights return to about
+  `1100-1300 W` and arrive at or above target, so close this as variance; or
+  (b) three comparable nights in a row run `>= 1.8 kW` and arrive short or need
+  a second window. Then propose one change, with its counterfactual, for the
+  owner's go-ahead: a shorter or recency-weighted window for the hourly median.
 
 ## Settled Decisions
 
