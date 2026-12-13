@@ -47,8 +47,21 @@ credentials.
 - Done when: either (a) three more comparable nights return to about
   `1100-1300 W` and arrive at or above target, so close this as variance; or
   (b) three comparable nights in a row run `>= 1.8 kW` and arrive short or need
-  a second window. Then propose one change, with its counterfactual, for the
-  owner's go-ahead: a shorter or recency-weighted window for the hourly median.
+  a second window. Then report it; do not propose added charging (see the
+  owner's decision below).
+- Owner decision, 2026-12-13: no estimate change that buys sunrise margin with
+  extra grid. The candidate weighed was same-night scaling, which multiplies
+  the remaining hours' median by tonight's observed/profile ratio (upward only,
+  capped at about `x1.3`, after about 2 h of the night). On 2026-12-13 it would
+  have planned `~1980 W` against `1623 W` and arrived at `~31%` instead of
+  `26%`, for about `1.5 kWh` of extra grid on heavy nights, which the owner
+  declined. A shorter or recency-weighted window was also ruled out: it breaks
+  weekend coverage (N32), and on 2026-12-13 it would have planned lower than
+  `1623 W`, because the step up began only the night before. On the
+  `estate-24h` profile, a few points short of the `30%` sunrise target is
+  accepted; the `25%` SBU guard remains the floor. Reopen only if a scheduled
+  or unscheduled cut lands on a short morning and the battery reaches the
+  guard.
 
 ## Settled Decisions
 
