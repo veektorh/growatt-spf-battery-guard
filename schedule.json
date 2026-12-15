@@ -353,7 +353,8 @@
     },
     "estate-24h": {
       "label": "24h supply (no scheduled cuts)",
-      "description": "Continuous 24h estate supply with no scheduled daytime cuts. Shared night top-up, alerts, and reporting stay active while pre-cut preserve jobs are off.",
+      "description": "Continuous 24h estate supply with no scheduled daytime cuts. The evening reserve top-up, alerts, and reporting stay active. The pre-sunrise late-safety window does not run, and pre-cut preserve jobs stay off.",
+      "late_safety": false,
       "outages": [],
       "jobs": []
     }
