@@ -268,6 +268,24 @@ def command_auto_topup_check(config: Config) -> int:
         config.auto_topup_min_hours_to_sunrise > 0
         and hrs < config.auto_topup_min_hours_to_sunrise
     )
+    if late_safety_window:
+        schedule = validate_schedule()
+        if not schedule.get("late_safety", True):
+            profile = str(schedule.get("active_profile") or "the active profile")
+            message = (
+                f"Late safety top-up is off for profile {profile}; "
+                f"skipping ({hrs:.1f}h to sunrise). The evening reserve top-up still runs."
+            )
+            logging.info(message)
+            print(message)
+            append_mode_audit(
+                config,
+                "auto-topup-check",
+                action="topup-skipped-profile",
+                result="ok",
+                note=f"late safety disabled on {profile}; {hrs:.1f}h to sunrise",
+            )
+            return 0
     if late_safety_window and hrs < _LATE_SAFETY_MIN_HOURS_TO_SUNRISE:
         print(
             f"Too close to sunrise ({hrs:.1f}h < {_LATE_SAFETY_MIN_HOURS_TO_SUNRISE:g}h safety cutoff); "

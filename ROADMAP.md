@@ -1,6 +1,6 @@
 # Growatt Guard Roadmap
 
-Last reviewed: 2026-12-13
+Last reviewed: 2026-12-15
 
 This is the working backlog for Growatt Guard. Priorities favor inverter safety,
 low Growatt API pressure, trustworthy decisions, and clear operations before
@@ -69,6 +69,23 @@ Answered questions, with the measurements that answered them. Nothing here is
 queue work: read one only if its stated reopen condition fires, or if a new
 observation contradicts it. Closed items keep their N-numbers so older notes
 still resolve.
+
+### N36. No late-safety top-up on the 24h profile
+
+- Status: **decided 2026-12-15**. Evening reserve top-up stays. Reopen only if a
+  24h-profile night reaches the 20% cutoff before sunrise after the evening
+  window has completed.
+- Why / Evidence: `estate-24h` has no morning cut. On 2026-12-15 the evening
+  reserve ran `18:00`–`22:22` (`54%` to `82%`, hourly profile). The house then
+  drew about `2.5 kW`, and the `03:00` late-safety window started at `43%` for
+  a `48%` target, finishing on target at `03:54`. The return to SBU was
+  accepted and the inverter stayed in AC charge anyway. That second window is
+  what closed the grid relay. Without the evening charge, `54%` at `18:00` at
+  that load reaches the `20%` cutoff around `22:00`, so the evening window
+  stays.
+- Change: `estate-24h` sets `late_safety` false. Checks inside
+  `AUTO_TOPUP_MIN_HOURS_TO_SUNRISE` skip without a mode write. Cut profiles
+  are unchanged.
 
 ### N33. Prevent a `06:00` under-threshold hold from finishing just before `07:00` and re-triggering
 
@@ -1329,6 +1346,12 @@ generated and the previous 12 days produced 4.4–6.6 kWh after 14:00 (median
 against the 2026-11-22/23 snapshots and that day's cached forecast, the shaped
 figure reads 7.0 kWh at 14:10 instead of 12.6. Full-day totals are unchanged;
 the change is dashboard presentation only, not mode timing.
+
+N36 decided on 2026-12-15 at the owner's direction: `estate-24h` no longer
+starts a late-safety top-up. The evening reserve stays, because the
+2026-12-15 night still needed it to stay off the `20%` cutoff. The `03:00`
+window that night is what closed the grid relay after the evening charge had
+already finished.
 
 N30 watch closed on 2026-12-07 (shipped 2026-12-01 at the owner's direction):
 `DRY_SEASON_THRESHOLDS["normal"]` moved from `40.0` to `35.0` in

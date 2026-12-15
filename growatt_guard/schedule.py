@@ -511,6 +511,9 @@ def load_schedule_document(path: Path = SCHEDULE_FILE) -> dict[str, Any]:
         if not isinstance(label, str) or not label.strip():
             raise schedule_error(f"Schedule profile {name!r} label must be a non-empty string.")
         outages = _validate_outage_windows(body.get("outages", []), f"Schedule profile {name!r}")
+        if "late_safety" in body and not isinstance(body.get("late_safety"), bool):
+            raise schedule_error(f"Schedule profile {name!r} late_safety must be true or false.")
+        late_safety = body.get("late_safety", True)
 
         profile_jobs_raw = body.get("jobs")
         profile_jobs = (
@@ -531,6 +534,7 @@ def load_schedule_document(path: Path = SCHEDULE_FILE) -> dict[str, Any]:
         profiles[name] = {
             "label": label.strip(),
             "description": description.strip(),
+            "late_safety": bool(late_safety),
             "outages": outages,
             "jobs": profile_jobs,
         }
@@ -717,6 +721,7 @@ def validate_schedule(path: Path = SCHEDULE_FILE, profile: str | None = None) ->
             "jobs": list(shared_jobs),
             "active_profile": None,
             "profile_description": "",
+            "late_safety": True,
             "outage_windows": [],
             "profiles": {},
             "shared_jobs": list(shared_jobs),
@@ -729,6 +734,7 @@ def validate_schedule(path: Path = SCHEDULE_FILE, profile: str | None = None) ->
         "active_profile": name,
         "profile_label": body["label"],
         "profile_description": body["description"],
+        "late_safety": bool(body.get("late_safety", True)),
         "outage_windows": list(body["outages"]),
         "profiles": profiles,
         "shared_jobs": list(shared_jobs),

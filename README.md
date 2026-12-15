@@ -259,7 +259,7 @@ AUTO_TOPUP_SOLAR_SKIP_MIN_MARGIN_MINUTES=60
 
 Requires `BATTERY_CAPACITY_WH`, `BATTERY_CHARGE_RATE_W`, `WEATHER_LAT`, and `WEATHER_LON`.
 
-`AUTO_TOPUP_MIN_HOURS_TO_SUNRISE` marks the late safety window. Inside it, topups run only when projected sunrise SOC would fall below `AUTO_TOPUP_SUNRISE_FLOOR_SOC`; checks stop entirely inside the final hour before sunrise. Set to `0` to disable late safety behavior.
+`AUTO_TOPUP_MIN_HOURS_TO_SUNRISE` marks the late safety window. Inside it, topups run only when projected sunrise SOC would fall below `AUTO_TOPUP_SUNRISE_FLOOR_SOC`; checks stop entirely inside the final hour before sunrise. Set to `0` to disable late safety behavior. The `estate-24h` profile sets `late_safety` to false, so that window does not start a charge on it. The evening reserve top-up still runs.
 
 `AUTO_TOPUP_MIN_MINUTES` skips tiny topups, including during the late safety window: if the calculated charge duration is below this value, the inverter stays in SBU and the next scheduled check reevaluates the deficit. Set to `0` to allow any positive topup duration.
 

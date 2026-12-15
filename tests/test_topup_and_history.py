@@ -434,6 +434,73 @@ class AutoTopupLateSafetyTests(unittest.TestCase):
         solar_mock.assert_not_called()
         self.assertIn("safety cutoff", output)
 
+    def test_profile_without_late_safety_skips_before_any_status_read(self):
+        from unittest.mock import patch
+
+        with patch(
+            "growatt_guard.topup.validate_schedule",
+            return_value={"active_profile": "estate-24h", "late_safety": False},
+        ):
+            captured, load_mock, set_mode_mock, solar_mock, output = self._run_check(
+                hours=3.0,
+                soc=30.0,
+                discharge_w=2000.0,
+            )
+
+        self.assertEqual(captured, {})
+        load_mock.assert_not_called()
+        set_mode_mock.assert_not_called()
+        solar_mock.assert_not_called()
+        self.assertIn("off for profile estate-24h", output)
+
+    def test_evening_reserve_still_runs_when_profile_disables_late_safety(self):
+        from growatt_guard.topup import command_auto_topup_check
+        from growatt_guard import state as state_mod
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from unittest.mock import patch
+
+        status = self._make_status(soc=30.0, discharge_w=1500.0)
+        cfg = make_config(
+            auto_topup_enabled=True,
+            auto_topup_min_hours_to_sunrise=4.0,
+            auto_topup_min_minutes=20.0,
+            battery_capacity_wh=30000.0,
+            battery_charge_rate_w=3000.0,
+            battery_bms_cutoff_soc=25.0,
+            dry_run=True,
+        )
+        written: dict = {}
+
+        def fake_write_hold(**kwargs):
+            written.update(kwargs)
+
+        with TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            with (
+                patch.object(state_mod, "TOPUP_STATE_FILE", tmp / "topup_active.json"),
+                patch.object(state_mod, "PAUSE_FILE", tmp / "pause.json"),
+                patch.object(state_mod, "DISCHARGE_RATE_HISTORY_FILE", tmp / "dr.json"),
+                patch("growatt_guard.topup.read_pause_state", return_value=None),
+                patch("growatt_guard.topup.topup_is_active", return_value=False),
+                patch("growatt_guard.topup.hours_until_next_sunrise", return_value=6.0),
+                patch("growatt_guard.topup.load_context", return_value=(None, None, status)),
+                patch("growatt_guard.topup.set_mode", return_value="ok") as set_mode_mock,
+                patch("growatt_guard.topup.command_pause", return_value=0),
+                patch("growatt_guard.topup.write_utility_hold_state", side_effect=fake_write_hold),
+                patch("growatt_guard.topup.append_mode_audit"),
+                patch(
+                    "growatt_guard.topup.validate_schedule",
+                    side_effect=AssertionError("evening reserve must not consult late safety"),
+                ),
+                redirect_stdout(StringIO()),
+            ):
+                command_auto_topup_check(cfg)
+
+        self.assertIn("minutes", written)
+        self.assertGreater(written["minutes"], 20)
+        set_mode_mock.assert_called()
+
 
 class ChargeRateHistoryTests(unittest.TestCase):
     def test_append_and_read_single_reading(self):

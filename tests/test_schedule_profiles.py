@@ -585,10 +585,13 @@ class Estate24hProfileTests(unittest.TestCase):
         profile = document["profiles"]["estate-24h"]
         self.assertEqual(profile["outages"], [])
         self.assertEqual(profile["jobs"], [])
+        self.assertIs(profile["late_safety"], False)
+        self.assertIs(document["profiles"]["estate-19h"]["late_safety"], True)
         self.assertEqual(format_outage_windows(profile["outages"]), "none")
 
         resolved = validate_schedule(profile="estate-24h")
         self.assertEqual(resolved["active_profile"], "estate-24h")
+        self.assertIs(resolved["late_safety"], False)
         self.assertEqual(resolved["outage_windows"], [])
         commands = {job["command"] for job in resolved["jobs"]}
         self.assertNotIn("preserve-battery", commands)
