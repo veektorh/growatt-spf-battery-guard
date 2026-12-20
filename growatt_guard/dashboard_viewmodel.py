@@ -8,7 +8,7 @@ from growatt_guard.exceptions import GrowattGuardError
 from growatt_guard.pvoutput import read_pvoutput_state
 from growatt_guard.operational_status import build_sbu_guard_status
 from growatt_guard.audit import build_chart_data, read_mode_audit_rows
-from growatt_guard.daily_generation import build_daily_energy_view, read_daily_generation
+from growatt_guard.daily_generation import build_daily_energy_view, build_energy_rankings, read_daily_generation
 from growatt_guard.growatt_api import (
     detect_unexpected_grid_bypass, estimate_charge_time, estimate_runtime,
     extract_battery_status, extract_first_metric, extract_spf_output_source,
@@ -164,6 +164,25 @@ def _pv_forecast_view(pv_forecast: dict[str, Any] | None) -> dict[str, Any] | No
     if not pv_forecast:
         return None
     return {key: pv_forecast.get(key) for key in _PV_FORECAST_VIEW_KEYS}
+
+
+def _build_energy_history_payload(
+    now: dt.datetime,
+    live_metrics: dict[str, Any],
+) -> dict[str, Any]:
+    daily_view = build_daily_energy_view(read_daily_generation(), today=now.date())
+    return {
+        **daily_view,
+        "rankings": build_energy_rankings(daily_view),
+        # Today is not in the ledger until it finalizes after midnight; the
+        # Energy Trend chart shows these live counters as a day in progress.
+        "today": {
+            "date": now.date().isoformat(),
+            "solar_kwh": _numeric_metric(live_metrics.get("pv_today_kwh")),
+            "load_kwh": _numeric_metric(live_metrics.get("load_today_kwh")),
+            "utility_kwh": _numeric_metric(live_metrics.get("grid_today_kwh")),
+        },
+    }
 
 
 def _utility_hold_detail(hold_state: dict[str, Any] | None) -> str:
@@ -468,17 +487,7 @@ def build_dashboard_data_payload(
         "history": build_dashboard_history_payload(
             metric_history, now=now, tz=resolve_timezone(schedule.get("timezone"))
         ),
-        "energy_history": {
-            **build_daily_energy_view(read_daily_generation(), today=now.date()),
-            # Today is not in the ledger until it finalizes after midnight; the
-            # Energy Trend chart shows these live counters as a day in progress.
-            "today": {
-                "date": now.date().isoformat(),
-                "solar_kwh": _numeric_metric(live_metrics.get("pv_today_kwh")),
-                "load_kwh": _numeric_metric(live_metrics.get("load_today_kwh")),
-                "utility_kwh": _numeric_metric(live_metrics.get("grid_today_kwh")),
-            },
-        },
+        "energy_history": _build_energy_history_payload(now, live_metrics),
     }
 
 

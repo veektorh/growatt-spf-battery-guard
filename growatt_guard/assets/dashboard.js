@@ -893,3 +893,37 @@
       }
       bindForms();
     })();
+
+    (function() {
+      const panel = document.getElementById('energy-rankings');
+      const tbody = document.getElementById('energy-rankings-body');
+      if (!panel || !tbody) return;
+      const buttons = Array.from(panel.querySelectorAll('[data-rank-sort]'));
+      function sortRows(mode) {
+        const rows = Array.from(tbody.querySelectorAll('tr'));
+        rows.sort(function(a, b) {
+          if (mode === 'month') {
+            return String(b.dataset.month || '').localeCompare(String(a.dataset.month || ''));
+          }
+          const av = parseFloat(a.dataset[mode]);
+          const bv = parseFloat(b.dataset[mode]);
+          const an = Number.isFinite(av) ? av : -1;
+          const bn = Number.isFinite(bv) ? bv : -1;
+          if (bn !== an) return bn - an;
+          return String(b.dataset.month || '').localeCompare(String(a.dataset.month || ''));
+        });
+        rows.forEach(function(row, idx) {
+          const rankCell = row.querySelector('[data-rank-num]');
+          if (rankCell) rankCell.textContent = String(idx + 1);
+          tbody.appendChild(row);
+        });
+        buttons.forEach(function(btn) {
+          btn.setAttribute('aria-pressed', btn.dataset.rankSort === mode ? 'true' : 'false');
+        });
+      }
+      buttons.forEach(function(btn) {
+        btn.addEventListener('click', function() {
+          sortRows(btn.dataset.rankSort || 'solar');
+        });
+      });
+    })();

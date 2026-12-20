@@ -162,6 +162,153 @@ def format_duration(seconds: float | None) -> str:
     return f"{hours} {unit} {remaining_minutes} minutes"
 
 
+def _fmt_kwh_day(value: Any) -> str:
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return f"{float(value):.1f} kWh"
+    return "—"
+
+
+def _fmt_pct_whole(value: Any) -> str:
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return f"{float(value):.0f}%"
+    return "—"
+
+
+def _fmt_day_record(record: Any) -> str:
+    if not isinstance(record, dict) or not record.get("date"):
+        return "—"
+    kwh = record.get("kwh")
+    if not isinstance(kwh, (int, float)) or isinstance(kwh, bool):
+        return "—"
+    return f"{record['date']} ({float(kwh):.1f} kWh)"
+
+
+def _render_energy_rankings_panel(rankings: Any) -> str:
+    if not isinstance(rankings, dict):
+        return ""
+    months = rankings.get("months") or []
+    if not months:
+        return ""
+    avg = rankings.get("averages") or {}
+    rec = rankings.get("records") or {}
+    esc = html.escape
+
+    best_m = rec.get("best_solar_month")
+    worst_m = rec.get("worst_solar_month")
+    solar_sub_parts: list[str] = []
+    if isinstance(best_m, dict):
+        solar_sub_parts.append(f"Best {best_m['month']} ({float(best_m['kwh_per_day']):.1f}/d)")
+    if isinstance(worst_m, dict):
+        solar_sub_parts.append(f"Worst {worst_m['month']} ({float(worst_m['kwh_per_day']):.1f}/d)")
+    solar_sub = " · ".join(solar_sub_parts)
+
+    wkday = avg.get("weekday_load_per_day_kwh")
+    wkend = avg.get("weekend_load_per_day_kwh")
+    load_sub_parts: list[str] = []
+    if isinstance(wkday, (int, float)):
+        load_sub_parts.append(f"Weekday {float(wkday):.1f}/d")
+    if isinstance(wkend, (int, float)):
+        load_sub_parts.append(f"Weekend {float(wkend):.1f}/d")
+    load_sub = " · ".join(load_sub_parts)
+
+    util_sub_parts: list[str] = []
+    share = avg.get("solar_share_pct")
+    if isinstance(share, (int, float)):
+        util_sub_parts.append(f"{float(share):.0f}% solar share")
+    days_count = avg.get("days")
+    if isinstance(days_count, int) and days_count > 0:
+        util_sub_parts.append(f"{days_count} finalized days")
+    util_sub = " · ".join(util_sub_parts)
+
+    month_rows_html: list[str] = []
+    for idx, m in enumerate(months, start=1):
+        month_label = str(m.get("month", ""))
+        mtd_tag = "" if m.get("complete", True) else ' <span class="muted small">(MTD)</span>'
+        s_day = m.get("solar_per_day_kwh")
+        l_day = m.get("load_per_day_kwh")
+        u_day = m.get("utility_per_day_kwh")
+        s_attr = f"{float(s_day):.2f}" if isinstance(s_day, (int, float)) else ""
+        l_attr = f"{float(l_day):.2f}" if isinstance(l_day, (int, float)) else ""
+        u_attr = f"{float(u_day):.2f}" if isinstance(u_day, (int, float)) else ""
+        month_rows_html.append(
+            f'<tr data-month="{esc(month_label)}" data-solar="{s_attr}" '
+            f'data-load="{l_attr}" data-utility="{u_attr}">'
+            f'<td class="t" data-rank-num>{idx}</td>'
+            f'<td class="v">{esc(month_label)}{mtd_tag}</td>'
+            f'<td class="r">{int(m.get("days") or 0)}</td>'
+            f'<td class="r">{esc(_fmt_kwh_day(s_day))}</td>'
+            f'<td class="r">{esc(_fmt_kwh_day(l_day))}</td>'
+            f'<td class="r">{esc(_fmt_kwh_day(u_day))}</td>'
+            f'<td class="r">{esc(_fmt_pct_whole(m.get("solar_share_pct")))}</td>'
+            f"</tr>"
+        )
+
+    record_rows: list[str] = []
+    if rec.get("best_solar_day") or rec.get("worst_solar_day"):
+        record_rows.append(
+            f'<tr><td class="health-label">Solar day</td>'
+            f'<td class="v">Best: {esc(_fmt_day_record(rec.get("best_solar_day")))}</td>'
+            f'<td class="muted">Worst: {esc(_fmt_day_record(rec.get("worst_solar_day")))}</td></tr>'
+        )
+    if rec.get("highest_load_day") or rec.get("lowest_load_day"):
+        record_rows.append(
+            f'<tr><td class="health-label">Load day</td>'
+            f'<td class="v">Highest: {esc(_fmt_day_record(rec.get("highest_load_day")))}</td>'
+            f'<td class="muted">Lowest: {esc(_fmt_day_record(rec.get("lowest_load_day")))}</td></tr>'
+        )
+    if rec.get("lowest_utility_day") or rec.get("highest_utility_day"):
+        record_rows.append(
+            f'<tr><td class="health-label">Utility day</td>'
+            f'<td class="v">Lowest: {esc(_fmt_day_record(rec.get("lowest_utility_day")))}</td>'
+            f'<td class="muted">Highest: {esc(_fmt_day_record(rec.get("highest_utility_day")))}</td></tr>'
+        )
+    records_block = (
+        '<div class="trend-summary"><div class="table-wrap"><table>'
+        f'<tbody>{"".join(record_rows)}</tbody></table></div></div>'
+        if record_rows
+        else ""
+    )
+
+    return f"""      <article class="panel" id="energy-rankings">
+        <div class="eyebrow">
+          <h2>History &amp; Rankings</h2>
+          <div class="segmented" role="group" aria-label="Sort monthly rankings">
+            <button type="button" data-rank-sort="solar" aria-pressed="true">Best Solar</button>
+            <button type="button" data-rank-sort="utility" aria-pressed="false">Most Utility</button>
+            <button type="button" data-rank-sort="load" aria-pressed="false">Highest Load</button>
+            <button type="button" data-rank-sort="month" aria-pressed="false">Chronological</button>
+          </div>
+        </div>
+        <div class="trend-summary-grid">
+          <div class="trend-stat">
+            <span class="trend-stat-label">Solar / Day</span>
+            <b class="trend-stat-value">{esc(_fmt_kwh_day(avg.get("solar_per_day_kwh")))}</b>
+            <span class="trend-stat-sub">{esc(solar_sub)}</span>
+          </div>
+          <div class="trend-stat">
+            <span class="trend-stat-label">Load / Day</span>
+            <b class="trend-stat-value">{esc(_fmt_kwh_day(avg.get("load_per_day_kwh")))}</b>
+            <span class="trend-stat-sub">{esc(load_sub)}</span>
+          </div>
+          <div class="trend-stat">
+            <span class="trend-stat-label">Utility / Day</span>
+            <b class="trend-stat-value">{esc(_fmt_kwh_day(avg.get("utility_per_day_kwh")))}</b>
+            <span class="trend-stat-sub">{esc(util_sub)}</span>
+          </div>
+        </div>
+        <div class="table-wrap"><table>
+          <thead><tr>
+            <th>#</th><th>Month</th><th class="r">Days</th>
+            <th class="r">Solar / Day</th><th class="r">Load / Day</th>
+            <th class="r">Utility / Day</th><th class="r">Solar %</th>
+          </tr></thead>
+          <tbody id="energy-rankings-body">{"".join(month_rows_html)}</tbody>
+        </table></div>
+        {records_block}
+        <p class="muted small">Daily averages from finalized ledger days; partial current month is marked MTD.</p>
+      </article>"""
+
+
 def build_dashboard_html(dashboard_data: dict[str, Any]) -> str:
     """Render the dashboard from the view-model payload alone.
 
@@ -621,6 +768,7 @@ def build_dashboard_html(dashboard_data: dict[str, Any]) -> str:
     )
 
     # ---- Energy tab ----------------------------------------------------------
+    energy_rankings_html = _render_energy_rankings_panel(energy_history.get("rankings"))
     balance_html = _render_balance_bar(
         "Where energy came from",
         [
@@ -904,6 +1052,7 @@ def build_dashboard_html(dashboard_data: dict[str, Any]) -> str:
         </div>
         <p class="muted small" data-trend-note>Past days come from the finalized daily ledger; today is live so far.</p>
       </article>
+      {energy_rankings_html}
       {utility_units_html}
       <div class="two">
         <article class="panel">

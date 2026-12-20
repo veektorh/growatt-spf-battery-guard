@@ -354,3 +354,139 @@ def build_daily_energy_view(
         for row in sorted(rows, key=lambda item: str(item["date"]))
     ]
     return {"month": current_month, "months": month_rows, "days": days}
+
+
+def _avg_or_none(values: list[float]) -> float | None:
+    if not values:
+        return None
+    return round(sum(values) / len(values), 1)
+
+
+def _record_entry(day: dict[str, Any], key: str) -> dict[str, Any]:
+    return {"date": str(day["date"]), "kwh": round(float(day[key]), 1)}
+
+
+def build_energy_rankings(energy_view: dict[str, Any]) -> dict[str, Any]:
+    """Monthly daily-average rankings, weekday/weekend load split, and day records.
+
+    Pure summary over ``build_daily_energy_view()`` output so the Energy tab can
+    show best/worst solar months, daily load/utility averages, and all-time day
+    records without re-reading the ledger.
+    """
+    days = [item for item in (energy_view.get("days") or []) if isinstance(item, dict)]
+    months_raw = [item for item in (energy_view.get("months") or []) if isinstance(item, dict)]
+
+    solar_vals = [float(d["solar_kwh"]) for d in days if isinstance(d.get("solar_kwh"), (int, float))]
+    load_vals = [float(d["load_kwh"]) for d in days if isinstance(d.get("load_kwh"), (int, float))]
+    util_vals = [float(d["utility_kwh"]) for d in days if isinstance(d.get("utility_kwh"), (int, float))]
+
+    weekday_loads: list[float] = []
+    weekend_loads: list[float] = []
+    for day in days:
+        load_kwh = day.get("load_kwh")
+        if not isinstance(load_kwh, (int, float)):
+            continue
+        try:
+            parsed = dt.date.fromisoformat(str(day.get("date", "")))
+        except ValueError:
+            continue
+        if parsed.weekday() < 5:
+            weekday_loads.append(float(load_kwh))
+        else:
+            weekend_loads.append(float(load_kwh))
+
+    paired_solar = 0.0
+    paired_util = 0.0
+    for day in days:
+        s = day.get("solar_kwh")
+        u = day.get("utility_kwh")
+        if isinstance(s, (int, float)) and isinstance(u, (int, float)):
+            paired_solar += float(s)
+            paired_util += float(u)
+    solar_share_pct = (
+        round((paired_solar / (paired_solar + paired_util)) * 100.0, 1)
+        if (paired_solar + paired_util) > 0
+        else None
+    )
+
+    ranked_months: list[dict[str, Any]] = []
+    for m in months_raw:
+        count = int(m.get("days") or 0)
+        if count <= 0:
+            continue
+        solar_total = m.get("solar_kwh")
+        load_total = m.get("load_kwh")
+        util_total = m.get("utility_kwh")
+        solar_per_day = round(float(solar_total) / count, 1) if isinstance(solar_total, (int, float)) else None
+        load_per_day = round(float(load_total) / count, 1) if isinstance(load_total, (int, float)) else None
+        util_per_day = round(float(util_total) / count, 1) if isinstance(util_total, (int, float)) else None
+        m_share = (
+            round((float(solar_total) / (float(solar_total) + float(util_total))) * 100.0, 1)
+            if isinstance(solar_total, (int, float))
+            and isinstance(util_total, (int, float))
+            and (float(solar_total) + float(util_total)) > 0
+            else None
+        )
+        ranked_months.append(
+            {
+                "month": str(m.get("month", "")),
+                "days": count,
+                "complete": bool(m.get("complete", True)),
+                "solar_kwh": solar_total,
+                "load_kwh": load_total,
+                "utility_kwh": util_total,
+                "solar_per_day_kwh": solar_per_day,
+                "load_per_day_kwh": load_per_day,
+                "utility_per_day_kwh": util_per_day,
+                "solar_share_pct": m_share,
+            }
+        )
+
+    ranked_months.sort(
+        key=lambda item: (
+            item["solar_per_day_kwh"] if item["solar_per_day_kwh"] is not None else -1.0,
+            item["month"],
+        ),
+        reverse=True,
+    )
+
+    solar_months = [m for m in ranked_months if m["solar_per_day_kwh"] is not None]
+    best_solar_month = (
+        {"month": solar_months[0]["month"], "kwh_per_day": solar_months[0]["solar_per_day_kwh"]}
+        if solar_months
+        else None
+    )
+    worst_solar_month = (
+        {"month": solar_months[-1]["month"], "kwh_per_day": solar_months[-1]["solar_per_day_kwh"]}
+        if len(solar_months) >= 2
+        else None
+    )
+
+    pos_solar_days = [d for d in days if isinstance(d.get("solar_kwh"), (int, float)) and float(d["solar_kwh"]) > 0]
+    pos_load_days = [d for d in days if isinstance(d.get("load_kwh"), (int, float)) and float(d["load_kwh"]) > 0]
+    valid_util_days = [d for d in days if isinstance(d.get("utility_kwh"), (int, float)) and float(d["utility_kwh"]) >= 0]
+
+    records = {
+        "best_solar_month": best_solar_month,
+        "worst_solar_month": worst_solar_month,
+        "best_solar_day": _record_entry(max(pos_solar_days, key=lambda d: float(d["solar_kwh"])), "solar_kwh") if pos_solar_days else None,
+        "worst_solar_day": _record_entry(min(pos_solar_days, key=lambda d: float(d["solar_kwh"])), "solar_kwh") if len(pos_solar_days) >= 2 else None,
+        "highest_load_day": _record_entry(max(pos_load_days, key=lambda d: float(d["load_kwh"])), "load_kwh") if pos_load_days else None,
+        "lowest_load_day": _record_entry(min(pos_load_days, key=lambda d: float(d["load_kwh"])), "load_kwh") if len(pos_load_days) >= 2 else None,
+        "lowest_utility_day": _record_entry(min(valid_util_days, key=lambda d: float(d["utility_kwh"])), "utility_kwh") if valid_util_days else None,
+        "highest_utility_day": _record_entry(max(valid_util_days, key=lambda d: float(d["utility_kwh"])), "utility_kwh") if len(valid_util_days) >= 2 else None,
+    }
+
+    return {
+        "averages": {
+            "days": len(days),
+            "solar_per_day_kwh": _avg_or_none(solar_vals),
+            "load_per_day_kwh": _avg_or_none(load_vals),
+            "utility_per_day_kwh": _avg_or_none(util_vals),
+            "solar_share_pct": solar_share_pct,
+            "weekday_load_per_day_kwh": _avg_or_none(weekday_loads),
+            "weekend_load_per_day_kwh": _avg_or_none(weekend_loads),
+        },
+        "months": ranked_months,
+        "records": records,
+    }
