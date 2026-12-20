@@ -1,6 +1,6 @@
 # Growatt Guard Roadmap
 
-Last reviewed: 2026-12-15
+Last reviewed: 2026-12-20
 
 This is the working backlog for Growatt Guard. Priorities favor inverter safety,
 low Growatt API pressure, trustworthy decisions, and clear operations before
@@ -16,10 +16,20 @@ Settled Decisions (answered questions) or one under Standing Watches (shipped
 acceptance conditions). Keep entries public-safe: no IDs, serials, domains, or
 credentials.
 
+*(Queue empty as of 2026-12-20; see Settled Decisions and Standing Watches for reopen/watch conditions.)*
+
+## Settled Decisions
+
+Answered questions, with the measurements that answered them. Nothing here is
+queue work: read one only if its stated reopen condition fires, or if a new
+observation contradicts it. Closed items keep their N-numbers so older notes
+still resolve.
+
 ### N35. Watch the hourly-profile night estimate for a step up in overnight load
 
-- Status: **read-only watch, ready**. No change proposed; any change to the
-  estimate changes inverter mode timing and needs the owner's go-ahead.
+- Status: **closed 2026-12-20, verdict "leave the 14-day hourly-profile median as-is"**.
+  Reopen only if a scheduled or unscheduled cut lands on a short morning and the
+  battery reaches the `25%` SBU guard.
 - Why / Evidence: `morning-watch` fired on 2026-12-13 (`estate-24h` profile,
   sunny forecast): the night arrived at sunrise at `26%` at `06:36` against a
   `30%` sunrise target. The 18:00 plan (`hourly profile median (weekend,
@@ -32,23 +42,45 @@ credentials.
   (`5.8`-`15.2 min` < the `20 min` minimum), as designed. The inverter took
   grid at `06:51` at `26%`; the SBU guard (`25%`) was never reached, and the
   grid was on all night, so no harm was done.
-- The miss is the load estimate, not the window: both windows reached target
-  at a normal rate (`implied_rate_w` `1911` and `1826`). Mean `00:00-06:00`
-  load by night: 12-07 `1140 W`, 12-08 `1099`, 12-09 `1197`, 12-10 `1119`,
-  12-11 `1135`, 12-12 `1801`, 12-13 `2232`. The five quieter nights all
-  arrived `18-24` points over target (`48-54%`). The night of 12-12 also
-  underran its 18:00 plan and needed a `04:00` `late-safety` window. The
-  14-day median therefore over-estimated for five nights and under-estimated
-  for the last two. Under the repo rule that is variance and sets a floor, not
-  a signal, unless the higher load persists.
-- Steps: on each `morning-watch` fire, or in the weekly read, add the night's
-  `00:00-06:00` mean load and the sunrise SOC against target here. Count only
-  nights whose plan used `hourly profile median`.
-- Done when: either (a) three more comparable nights return to about
-  `1100-1300 W` and arrive at or above target, so close this as variance; or
-  (b) three comparable nights in a row run `>= 1.8 kW` and arrive short or need
-  a second window. Then report it; do not propose added charging (see the
-  owner's decision below).
+- Weekly read, 2026-12-20 (done condition `(b)` fired, then load reverted): all
+  seven nights from `2026-12-14` through `2026-12-20` ran on `estate-24h` with
+  `hourly profile median` and a `30%` sunrise target, and `morning-watch` was
+  clean across all seven mornings. Mean `00:00-06:00` load and sunrise SOC
+  (around `06:48`):
+  - `12-07`..`12-11` baseline: `1140`, `1099`, `1197`, `1119`, `1135 W` → arrived
+    `48-54%` (`+18` to `+24`).
+  - `12-12`: `1801 W` → needed `04:00` `late-safety` second window.
+  - `12-13`: `2232 W` → needed `01:20` second window, sunrise `26%` (`-4`).
+  - `12-14`: `2175 W` → `18:00` window (`1778 W`) reached `86%` at `21:48`,
+    needed `03:00` `late-safety` (`47% -> 50%`, `topup-expired`), sunrise `28%`
+    (`-2`).
+  - `12-15`: `2350 W` → `18:00` window (`1718 W`) reached `82%` at `22:22`,
+    needed `03:00` `late-safety` (`43% -> 48%`, AC-charge stayed closed, see
+    N36), sunrise `45%`.
+  - `12-16`: `2009 W` → `00:00` reserve window (`1602 W`, `60% -> 64%`), sunrise
+    `27%` (`-3`).
+  - `12-17`: `1662 W` → `18:00` window expired short (`61% -> 67%`,
+    `implied_rate_w=462`) during an unscheduled `18:52-20:07` grid outage,
+    `22:00` window reached `74%` at `23:12`, sunrise `29%` (`-1`).
+  - `12-18`: `1662 W` → `18:00` window expired short (`50% -> 67%` vs `77.4%`
+    target, `implied_rate_w=994`), no late-safety per N36, sunrise `30%` (`0`).
+  - `12-19`: `1519 W` → `18:00` window (`1783 W`) reached `88%` early (`167/219
+    min`, `implied_rate_w=2050`), sunrise `33%` (`+3`).
+  - `12-20`: `1273 W` → `18:00` window (`1802 W`) reached `80%` early (`247/303
+    min`, `implied_rate_w=1896`), `05:00`/`05:20`/`05:40` skipped cleanly under
+    N36 (`topup-skipped-profile`), sunrise `40%` (`+10`). Post-window
+    (`22:07-06:52`, `8.75 h`) measured mean load `1353 W` and mean `discharge_w`
+    `1437 W` (`~40` points drained); counterfactual at `1437 W` needed `~72%`
+    at `22:07` (`~8` points / `~2.4 kWh` overshoot from the 14-day median still
+    carrying the `12-12`..`12-16` heavy-load nights).
+- Verdict: five consecutive nights (`12-12`..`12-16`) ran `>= 1.8 kW` and met
+  done condition `(b)`, then overnight load stepped back down (`1662` → `1519`
+  → `1273 W`) and arrivals returned to `30%` → `33%` → `40%`. Throughout the
+  five-night episode the `25%` SBU guard was never reached (lowest sunrise
+  `26%`), and the 14-day median over-estimated before `12-12`, under-estimated
+  during `12-12`..`12-16`, and over-estimated again on `12-20` — two-sided
+  variance, not a directional bias. Per the owner's 2026-12-13 decision, no
+  estimate change that buys sunrise margin with extra grid is made.
 - Owner decision, 2026-12-13: no estimate change that buys sunrise margin with
   extra grid. The candidate weighed was same-night scaling, which multiplies
   the remaining hours' median by tonight's observed/profile ratio (upward only,
@@ -62,13 +94,6 @@ credentials.
   accepted; the `25%` SBU guard remains the floor. Reopen only if a scheduled
   or unscheduled cut lands on a short morning and the battery reaches the
   guard.
-
-## Settled Decisions
-
-Answered questions, with the measurements that answered them. Nothing here is
-queue work: read one only if its stated reopen condition fires, or if a new
-observation contradicts it. Closed items keep their N-numbers so older notes
-still resolve.
 
 ### N36. No late-safety top-up on the 24h profile
 
@@ -1346,6 +1371,13 @@ generated and the previous 12 days produced 4.4–6.6 kWh after 14:00 (median
 against the 2026-11-22/23 snapshots and that day's cached forecast, the shaped
 figure reads 7.0 kWh at 14:10 instead of 12.6. Full-day totals are unchanged;
 the change is dashboard presentation only, not mode timing.
+
+N35 watch closed on 2026-12-20 (verdict: leave the 14-day hourly-profile median
+as-is): five consecutive nights (`12-12`..`12-16`) ran `>= 1.8 kW` (`1801`–`2350
+W`) and met done condition `(b)`, then overnight load stepped back down (`1662`
+→ `1519` → `1273 W`) and sunrise arrivals returned to `30%` → `33%` → `40%`.
+The `25%` SBU guard was never reached (lowest sunrise `26%`); per the owner's
+2026-12-13 decision, no extra grid is added for sunrise margin on `estate-24h`.
 
 N36 decided on 2026-12-15 at the owner's direction: `estate-24h` no longer
 starts a late-safety top-up. The evening reserve stays, because the
