@@ -267,4 +267,6 @@ class DailyEnergyViewTests(unittest.TestCase):
         self.assertIn('data-rank-sort="utility"', rendered)
         self.assertIn("(MTD)", rendered)
         self.assertIn("2026-04-06 (32.0 kWh)", rendered)
+        self.assertIn('class="share-bar"', rendered)
+        self.assertIn("Best Solar Day", rendered)
         self.assertEqual(_render_energy_rankings_panel({"months": []}), "")

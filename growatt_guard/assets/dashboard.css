@@ -263,3 +263,9 @@
     @media (max-width: 720px) {
       .trend-summary-grid { grid-template-columns: minmax(0, 1fr); }
     }
+    .energy-subnav { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+    .js-tabs [data-energy-panel]:not(.active) { display: none; }
+    #energy-diagnostics[open] > summary { margin-bottom: 14px; }
+    .share-cell { display: inline-flex; align-items: center; justify-content: flex-end; gap: 8px; }
+    .share-bar { width: 44px; height: 6px; border-radius: 999px; background: var(--line-soft); overflow: hidden; display: inline-block; vertical-align: middle; }
+    .share-bar i { display: block; height: 100%; border-radius: 999px; background: var(--solar); }

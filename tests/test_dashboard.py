@@ -126,6 +126,10 @@ class DashboardTests(unittest.TestCase):
         self.assertIn("data-stale-alert hidden", html)
         self.assertIn("Next Automation", html)
         # Energy tab.
+        self.assertIn('data-energy-subview="overview"', html)
+        self.assertIn('data-energy-subview="history"', html)
+        self.assertIn('data-energy-subview="units"', html)
+        self.assertIn('id="energy-diagnostics"', html)
         self.assertIn("Where energy came from", html)
         self.assertIn("Where energy went", html)
         self.assertIn("Grid Import Today", html)
