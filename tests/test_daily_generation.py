@@ -6,6 +6,7 @@ from pathlib import Path
 
 from growatt_guard.daily_generation import (
     build_daily_energy_view,
+    build_energy_rankings,
     finalize_completed_daily_generation,
     merge_daily_generation,
     read_daily_generation,
@@ -216,3 +217,54 @@ class DailyEnergyViewTests(unittest.TestCase):
             {"date": "2026-11-01", "solar_kwh": 22.0, "load_kwh": 18.0, "utility_kwh": 0.0},
         )
         self.assertIsNone(view["days"][0]["load_kwh"])
+
+    def test_energy_rankings_orders_best_solar_months_and_computes_records(self):
+        from growatt_guard.dashboard import _render_energy_rankings_panel
+
+        rows = [
+            # April (2 days): 30.0 kWh/d solar (best), 36.0 kWh/d load, 10.0 kWh/d utility
+            {"date": "2026-04-06", "generated_wh": 32000, "load_wh": 38000, "utility_wh": 8000},   # Mon
+            {"date": "2026-04-11", "generated_wh": 28000, "load_wh": 34000, "utility_wh": 12000},  # Sat
+            # July (2 days): 18.0 kWh/d solar (worst), 32.0 kWh/d load, 16.0 kWh/d utility
+            {"date": "2026-07-06", "generated_wh": 20000, "load_wh": 30000, "utility_wh": 14000},  # Mon
+            {"date": "2026-07-12", "generated_wh": 16000, "load_wh": 34000, "utility_wh": 18000},  # Sun
+            # December MTD (1 day): 24.0 kWh/d solar, 42.0 kWh/d load, 20.0 kWh/d utility
+            {"date": "2026-12-19", "generated_wh": 24000, "load_wh": 42000, "utility_wh": 20000},  # Sat
+        ]
+        view = build_daily_energy_view(rows, today=dt.date(2026, 12, 20))
+        rankings = build_energy_rankings(view)
+
+        # Months ordered best solar/day -> worst solar/day
+        self.assertEqual([m["month"] for m in rankings["months"]], ["2026-04", "2026-12", "2026-07"])
+        self.assertEqual(rankings["months"][0]["solar_per_day_kwh"], 30.0)
+        self.assertEqual(rankings["months"][-1]["solar_per_day_kwh"], 18.0)
+        self.assertFalse(rankings["months"][1]["complete"])
+
+        # Overall averages & weekday/weekend split
+        avg = rankings["averages"]
+        self.assertEqual(avg["days"], 5)
+        self.assertEqual(avg["solar_per_day_kwh"], 24.0)
+        self.assertEqual(avg["load_per_day_kwh"], 35.6)
+        self.assertEqual(avg["utility_per_day_kwh"], 14.4)
+        self.assertEqual(avg["weekday_load_per_day_kwh"], 34.0)  # (38 + 30) / 2
+        self.assertEqual(avg["weekend_load_per_day_kwh"], 36.7)  # (34 + 34 + 42) / 3
+
+        # Records
+        rec = rankings["records"]
+        self.assertEqual(rec["best_solar_month"], {"month": "2026-04", "kwh_per_day": 30.0})
+        self.assertEqual(rec["worst_solar_month"], {"month": "2026-07", "kwh_per_day": 18.0})
+        self.assertEqual(rec["best_solar_day"], {"date": "2026-04-06", "kwh": 32.0})
+        self.assertEqual(rec["worst_solar_day"], {"date": "2026-07-12", "kwh": 16.0})
+        self.assertEqual(rec["highest_load_day"], {"date": "2026-12-19", "kwh": 42.0})
+        self.assertEqual(rec["lowest_load_day"], {"date": "2026-07-06", "kwh": 30.0})
+        self.assertEqual(rec["lowest_utility_day"], {"date": "2026-04-06", "kwh": 8.0})
+        self.assertEqual(rec["highest_utility_day"], {"date": "2026-12-19", "kwh": 20.0})
+
+        # HTML rendering
+        rendered = _render_energy_rankings_panel(rankings)
+        self.assertIn('id="energy-rankings"', rendered)
+        self.assertIn('data-rank-sort="solar"', rendered)
+        self.assertIn('data-rank-sort="utility"', rendered)
+        self.assertIn("(MTD)", rendered)
+        self.assertIn("2026-04-06 (32.0 kWh)", rendered)
+        self.assertEqual(_render_energy_rankings_panel({"months": []}), "")
