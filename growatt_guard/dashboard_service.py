@@ -165,6 +165,7 @@ def write_dashboard_from_status(config: Any, status: dict[str, Any], output: str
         tonight_floor_soc=config.auto_topup_sunrise_floor_soc,
         tonight_comfortable_soc=45.0,
         load_profile_history=load_profile_history,
+        auto_topup_recency_blend_weight=config.auto_topup_recency_blend_weight,
     )
     html_content = build_dashboard_html(json_payload)
     # Atomic write: temp file in same directory then rename to avoid serving

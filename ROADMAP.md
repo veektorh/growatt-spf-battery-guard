@@ -16,7 +16,25 @@ Settled Decisions (answered questions) or one under Standing Watches (shipped
 acceptance conditions). Keep entries public-safe: no IDs, serials, domains, or
 credentials.
 
-*(Queue empty as of 2026-12-20; see Settled Decisions and Standing Watches for reopen/watch conditions.)*
+### N37. Verify clamped overnight recency blend on live nights
+
+- Status: **code ready (PR pending owner go-ahead)**. Changes inverter mode
+  timing (`AUTO_TOPUP_RECENCY_BLEND_WEIGHT=0.5`, ratio clamped `0.75-1.30x`,
+  effective multiplier `0.875-1.15x`).
+- Why / Evidence: causal backtest over 24 nights (`2026-11-12`..`2026-12-20`,
+  38 complete nights total) showed `prev 00:00-06:00` vs `tonight 00:00-06:00`
+  has `r = +0.442` because hot/quiet AC nights come in multi-night streaks.
+  Blending the previous completed `00:00-05:59` load ratio at `w=0.50` into the
+  14-day hourly median reduced sunrise MAE from `10.7%` to `8.3%`, shrank
+  P10–P90 spread from `13.5–49.5%` to `15.0–40.4%`, cut `>40%` overshoots
+  (`8 -> 3`) and `<25%` shortfalls (`7 -> 6`), and stayed grid-neutral (`13.49`
+  vs `13.63 kWh/night`).
+- Steps: after merge and deploy, check the first three comparable nights'
+  `auto-topup-check` notes (`; recency x...`) and sunrise arrivals via
+  `morning-read`.
+- Done when: three comparable nights log the recency multiplier cleanly and
+  arrive without unexpected shortfalls or overshoot regressions; then move to
+  `Standing Watches` or close into `P1`.
 
 ## Settled Decisions
 

@@ -1,10 +1,13 @@
 import datetime as dt
+import os
 import unittest
 from unittest.mock import patch
 
 from growatt_guard.cli import build_parser
+from growatt_guard.config import load_config, validate_config
 from growatt_guard.load_profile import (
     LOAD_PROFILE_HISTORY_DAYS,
+    RECENCY_BLEND_WEIGHT,
     band_planner_night,
     build_load_profile_report,
     command_load_profile,
@@ -14,6 +17,7 @@ from growatt_guard.load_profile import (
     planning_night_load,
     pre_cut_load_basis,
     project_load,
+    recent_overnight_multiplier,
 )
 
 WAT = dt.timezone(dt.timedelta(hours=1))
@@ -241,6 +245,88 @@ class PlanningNightLoadTests(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertEqual(mock_read.call_args.kwargs["days"], LOAD_PROFILE_HISTORY_DAYS)
         self.assertEqual(LOAD_PROFILE_HISTORY_DAYS, 14)
+
+    def test_recency_blend_scales_up_after_heavy_night_and_down_after_quiet_night(self):
+        # 5 weekday nights at 1500 W overnight, then Monday morning at 1800 W ->
+        # ratio 1.20 -> mult 1.10 at w=0.5.
+        rows_up = self._nights(5, 1800, 1500, first=dt.date(2026, 11, 9))
+        for hour in range(0, 6):
+            rows_up.extend(_readings(dt.date(2026, 11, 16), hour, 1800))
+        mon_eve = dt.datetime(2026, 11, 16, 19, 0, tzinfo=WAT)
+        base_rate, base_src = planning_night_load(
+            rows_up, [], now=mon_eve, hours=11.0, tz=WAT, recency_weight=0.0
+        )
+        up_rate, up_src = planning_night_load(
+            rows_up, [], now=mon_eve, hours=11.0, tz=WAT, recency_weight=0.5
+        )
+        self.assertNotIn("recency", base_src)
+        self.assertEqual(up_rate, float(round(base_rate * 1.10)))
+        self.assertIn("; recency x1.10)", up_src)
+
+        # Quiet previous night: 1200 vs 1500 median -> ratio 0.80 -> mult 0.90 at w=0.5.
+        rows_down = self._nights(5, 1800, 1500, first=dt.date(2026, 11, 9))
+        for hour in range(0, 6):
+            rows_down.extend(_readings(dt.date(2026, 11, 16), hour, 1200))
+        down_rate, down_src = planning_night_load(
+            rows_down, [], now=mon_eve, hours=11.0, tz=WAT, recency_weight=0.5
+        )
+        self.assertEqual(down_rate, float(round(base_rate * 0.90)))
+        self.assertIn("; recency x0.90)", down_src)
+
+    def test_recency_multiplier_clamps_extremes_and_handles_after_midnight_and_gaps(self):
+        rows = self._nights(5, 1800, 1500, first=dt.date(2026, 11, 9))
+        # Extreme high morning on 2026-11-16 (3000 W = 2.0x median -> clamps to 1.30 -> mult 1.15)
+        for hour in range(0, 6):
+            rows.extend(_readings(dt.date(2026, 11, 16), hour, 3000))
+        profile = hourly_load_profile(rows, tz=WAT)
+        mult_hi = recent_overnight_multiplier(
+            rows, profile, now=dt.datetime(2026, 11, 16, 18, 0, tzinfo=WAT), tz=WAT, weight=0.5
+        )
+        self.assertAlmostEqual(mult_hi, 1.15, places=4)
+
+        # At 01:00 on 2026-11-17, still uses completed 2026-11-16 morning (not incomplete 11-17 00:00)
+        rows.extend(_readings(dt.date(2026, 11, 17), 0, 500))
+        mult_after_midnight = recent_overnight_multiplier(
+            rows, profile, now=dt.datetime(2026, 11, 17, 1, 0, tzinfo=WAT), tz=WAT, weight=0.5
+        )
+        self.assertAlmostEqual(mult_after_midnight, 1.15, places=4)
+
+        # Extreme low morning (600 W = 0.4x median -> clamps to 0.75 -> mult 0.875)
+        rows_lo = self._nights(5, 1800, 1500, first=dt.date(2026, 11, 9))
+        for hour in range(0, 6):
+            rows_lo.extend(_readings(dt.date(2026, 11, 16), hour, 600))
+        mult_lo = recent_overnight_multiplier(
+            rows_lo, hourly_load_profile(rows_lo, tz=WAT),
+            now=dt.datetime(2026, 11, 16, 18, 0, tzinfo=WAT), tz=WAT, weight=0.5,
+        )
+        self.assertAlmostEqual(mult_lo, 0.875, places=4)
+
+        # Sparse morning (<4 hours) returns None
+        rows_sparse = self._nights(5, 1800, 1500, first=dt.date(2026, 11, 9))
+        for hour in range(0, 3):
+            rows_sparse.extend(_readings(dt.date(2026, 11, 16), hour, 2400))
+        self.assertIsNone(
+            recent_overnight_multiplier(
+                rows_sparse, hourly_load_profile(rows_sparse, tz=WAT),
+                now=dt.datetime(2026, 11, 16, 18, 0, tzinfo=WAT), tz=WAT, weight=0.5,
+            )
+        )
+
+        # Config loading and validation reject out-of-range weight
+        self.assertEqual(RECENCY_BLEND_WEIGHT, 0.5)
+        with patch.dict(
+            os.environ,
+            {
+                "GROWATT_USERNAME": "u",
+                "GROWATT_PASSWORD": "p",
+                "GROWATT_PLANT_ID": "1",
+                "GROWATT_DEVICE_SN": "s",
+                "AUTO_TOPUP_RECENCY_BLEND_WEIGHT": "1.5",
+            },
+            clear=True,
+        ), patch("growatt_guard.config.load_dotenv", None):
+            bad_cfg = load_config()
+        self.assertTrue(any("AUTO_TOPUP_RECENCY_BLEND_WEIGHT" in w for w in validate_config(bad_cfg)))
 
 
 class ReportTests(unittest.TestCase):

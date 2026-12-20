@@ -51,6 +51,16 @@ HIGH_PERCENTILE = 80
 # before the pre-cut projection stops trusting it. The spike that opened N26 was
 # 2.7 times that percentile; a genuinely hard hour stays under this ratio.
 PRE_CUT_SPIKE_RATIO = 1.5
+# Clamped recency blend for the hourly-profile night planner (ROADMAP N37).
+# Compares the most recent completed 00:00-05:59 overnight load against the
+# 14-day hourly profile median so multi-night hot/quiet streaks adapt on night 2
+# without adding grid overall. At weight=0.50 and ratio clamped to [0.75, 1.30],
+# the applied multiplier stays in [0.875, 1.15].
+RECENCY_BLEND_WEIGHT = 0.50
+RECENCY_RATIO_MIN = 0.75
+RECENCY_RATIO_MAX = 1.30
+RECENCY_OVERNIGHT_HOURS = range(0, 6)
+RECENCY_MIN_HOURS = 4
 
 
 def percentile(values: list[float], pct: float) -> float:
@@ -192,6 +202,69 @@ def pre_cut_load_basis(
     return float(median_w), note
 
 
+def recent_overnight_multiplier(
+    rows: list[dict[str, Any]],
+    baseline_profile: dict[int, dict[str, Any]],
+    *,
+    now: dt.datetime,
+    tz: dt.tzinfo | None = None,
+    weight: float = RECENCY_BLEND_WEIGHT,
+) -> float | None:
+    """Clamped multiplier from the most recent completed 00:00-05:59 overnight.
+
+    Compares the mean load of the last completed 00:00-05:59 window against the
+    same hours in ``baseline_profile`` (the all-days 14-day hourly median),
+    clamps the ratio to ``[RECENCY_RATIO_MIN, RECENCY_RATIO_MAX]``, and blends
+    it toward 1.0 by ``weight``. Returns None when disabled (``weight <= 0``) or
+    when fewer than ``RECENCY_MIN_HOURS`` hours have enough readings.
+    """
+    if isinstance(weight, bool) or not isinstance(weight, (int, float)) or weight <= 0:
+        return None
+    clamped_weight = min(1.0, float(weight))
+    local = now.astimezone(tz) if tz is not None else now.astimezone()
+    target_morning = (
+        local.date()
+        if local.hour >= OVERNIGHT_END_HOUR
+        else local.date() - dt.timedelta(days=1)
+    )
+
+    per_hour: dict[int, list[float]] = {hour: [] for hour in RECENCY_OVERNIGHT_HOURS}
+    for row in rows:
+        load = row.get("load_w")
+        if isinstance(load, bool) or not isinstance(load, (int, float)) or load < 0:
+            continue
+        row_local = _local(row, tz)
+        if row_local is None or row_local.date() != target_morning:
+            continue
+        if row_local.hour in per_hour:
+            per_hour[row_local.hour].append(float(load))
+
+    pairs: list[tuple[float, float]] = []
+    for hour in RECENCY_OVERNIGHT_HOURS:
+        values = per_hour[hour]
+        if len(values) < MIN_HOUR_READINGS:
+            continue
+        entry = baseline_profile.get(hour) or {}
+        median_w = entry.get("median_w")
+        if (
+            not entry.get("ready")
+            or isinstance(median_w, bool)
+            or not isinstance(median_w, (int, float))
+            or median_w <= 0
+        ):
+            continue
+        pairs.append((statistics.fmean(values), float(median_w)))
+
+    if len(pairs) < RECENCY_MIN_HOURS:
+        return None
+    actual_mean = statistics.fmean(actual for actual, _ in pairs)
+    expected_mean = statistics.fmean(expected for _, expected in pairs)
+    if expected_mean <= 0:
+        return None
+    ratio = max(RECENCY_RATIO_MIN, min(RECENCY_RATIO_MAX, actual_mean / expected_mean))
+    return 1.0 + clamped_weight * (ratio - 1.0)
+
+
 def planning_night_load(
     rows: list[dict[str, Any]],
     history: list[dict[str, Any]],
@@ -199,13 +272,16 @@ def planning_night_load(
     now: dt.datetime | None = None,
     hours: float,
     tz: dt.tzinfo | None = None,
+    recency_weight: float = RECENCY_BLEND_WEIGHT,
 ) -> tuple[float | None, str]:
     """Night load for the reserve plan.
 
     Prefers the hour-of-day profile of the night the horizon belongs to when
-    every hour it touches has enough days, then the banded planner, then its
-    flat fallback. The night is the one the horizon starts in, so a plan made at
-    01:00 uses the evening that started the night rather than the new date.
+    every hour it touches has enough days, blended with a clamped multiplier
+    from the most recent completed 00:00-05:59 overnight when available, then
+    the banded planner, then its flat fallback. The night is the one the horizon
+    starts in, so a plan made at 01:00 uses the evening that started the night
+    rather than the new date.
     """
     now = now or dt.datetime.now().astimezone()
     if hours > 0:
@@ -213,7 +289,20 @@ def planning_night_load(
         kind = day_type(night_key(local, tz))
         projection = project_load(hourly_load_profile(rows, tz=tz, night_type=kind), local, hours)
         if projection is not None:
-            return float(projection["rate_w"]), f"hourly profile median ({kind}, {projection['hours']:g}h)"
+            rate_w = float(projection["rate_w"])
+            mult = recent_overnight_multiplier(
+                rows,
+                hourly_load_profile(rows, tz=tz),
+                now=local,
+                tz=tz,
+                weight=recency_weight,
+            )
+            if mult is not None and abs(mult - 1.0) >= 0.005:
+                return (
+                    float(round(rate_w * mult)),
+                    f"hourly profile median ({kind}, {projection['hours']:g}h; recency x{mult:.2f})",
+                )
+            return rate_w, f"hourly profile median ({kind}, {projection['hours']:g}h)"
     profile = select_night_load_profile(history, now=now, hours=hours, tz=tz)
     if profile["rate_w"] is not None:
         return float(profile["rate_w"]), str(profile["source"])
