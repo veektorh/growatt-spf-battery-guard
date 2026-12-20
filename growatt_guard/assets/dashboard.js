@@ -633,9 +633,47 @@
 
       /* ---------- tabs: one panel at a time, chosen by the URL hash ---------- */
       const TABS = ["now", "energy", "automation", "system"];
+      const ENERGY_SUBVIEWS = ["overview", "history", "units"];
+      function setEnergySubview(view, persist) {
+        const chosen = ENERGY_SUBVIEWS.indexOf(view) >= 0 ? view : "overview";
+        document.querySelectorAll("[data-energy-panel]").forEach(function (panel) {
+          panel.classList.toggle("active", panel.dataset.energyPanel === chosen);
+        });
+        document.querySelectorAll("[data-energy-subview]").forEach(function (btn) {
+          btn.setAttribute("aria-pressed", btn.dataset.energySubview === chosen ? "true" : "false");
+        });
+        if (persist) {
+          try { localStorage.setItem("energy-subview", chosen); } catch (e) {}
+        }
+        drawCharts();
+      }
+      document.querySelectorAll("[data-energy-subview]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          setEnergySubview(btn.dataset.energySubview, true);
+        });
+      });
+      const diagDrawer = document.getElementById("energy-diagnostics");
+      if (diagDrawer) {
+        diagDrawer.addEventListener("toggle", function () {
+          if (diagDrawer.open) drawCharts();
+        });
+      }
+      (function initEnergySubview() {
+        let saved = "overview";
+        try { saved = localStorage.getItem("energy-subview") || "overview"; } catch (e) {}
+        setEnergySubview(saved, false);
+      })();
+
       function showTab() {
         const wanted = location.hash.slice(1);
-        const current = TABS.indexOf(wanted) >= 0 ? wanted : "now";
+        let current = TABS.indexOf(wanted) >= 0 ? wanted : "now";
+        if (wanted.indexOf("energy-") === 0) {
+          const sub = wanted.slice("energy-".length);
+          if (ENERGY_SUBVIEWS.indexOf(sub) >= 0) {
+            current = "energy";
+            setEnergySubview(sub, true);
+          }
+        }
         document.querySelectorAll("[data-tab-panel]").forEach(function (panel) {
           panel.classList.toggle("active", panel.dataset.tabPanel === current);
         });

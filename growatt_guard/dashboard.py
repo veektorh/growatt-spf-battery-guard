@@ -230,6 +230,16 @@ def _render_energy_rankings_panel(rankings: Any) -> str:
         s_attr = f"{float(s_day):.2f}" if isinstance(s_day, (int, float)) else ""
         l_attr = f"{float(l_day):.2f}" if isinstance(l_day, (int, float)) else ""
         u_attr = f"{float(u_day):.2f}" if isinstance(u_day, (int, float)) else ""
+        share_val = m.get("solar_share_pct")
+        if isinstance(share_val, (int, float)) and not isinstance(share_val, bool):
+            clamped_share = max(0.0, min(100.0, float(share_val)))
+            share_cell = (
+                f'<span class="share-cell">'
+                f'<span class="share-bar" aria-hidden="true"><i style="width:{clamped_share:.0f}%"></i></span>'
+                f'<span>{clamped_share:.0f}%</span></span>'
+            )
+        else:
+            share_cell = "—"
         month_rows_html.append(
             f'<tr data-month="{esc(month_label)}" data-solar="{s_attr}" '
             f'data-load="{l_attr}" data-utility="{u_attr}">'
@@ -239,33 +249,38 @@ def _render_energy_rankings_panel(rankings: Any) -> str:
             f'<td class="r">{esc(_fmt_kwh_day(s_day))}</td>'
             f'<td class="r">{esc(_fmt_kwh_day(l_day))}</td>'
             f'<td class="r">{esc(_fmt_kwh_day(u_day))}</td>'
-            f'<td class="r">{esc(_fmt_pct_whole(m.get("solar_share_pct")))}</td>'
+            f'<td class="r">{share_cell}</td>'
             f"</tr>"
         )
 
-    record_rows: list[str] = []
+    record_cards: list[str] = []
     if rec.get("best_solar_day") or rec.get("worst_solar_day"):
-        record_rows.append(
-            f'<tr><td class="health-label">Solar day</td>'
-            f'<td class="v">Best: {esc(_fmt_day_record(rec.get("best_solar_day")))}</td>'
-            f'<td class="muted">Worst: {esc(_fmt_day_record(rec.get("worst_solar_day")))}</td></tr>'
+        record_cards.append(
+            f'<div class="trend-stat">'
+            f'<span class="trend-stat-label">Best Solar Day</span>'
+            f'<b class="trend-stat-value">{esc(_fmt_day_record(rec.get("best_solar_day")))}</b>'
+            f'<span class="trend-stat-sub">Worst: {esc(_fmt_day_record(rec.get("worst_solar_day")))}</span>'
+            f'</div>'
         )
     if rec.get("highest_load_day") or rec.get("lowest_load_day"):
-        record_rows.append(
-            f'<tr><td class="health-label">Load day</td>'
-            f'<td class="v">Highest: {esc(_fmt_day_record(rec.get("highest_load_day")))}</td>'
-            f'<td class="muted">Lowest: {esc(_fmt_day_record(rec.get("lowest_load_day")))}</td></tr>'
+        record_cards.append(
+            f'<div class="trend-stat">'
+            f'<span class="trend-stat-label">Highest Load Day</span>'
+            f'<b class="trend-stat-value">{esc(_fmt_day_record(rec.get("highest_load_day")))}</b>'
+            f'<span class="trend-stat-sub">Lowest: {esc(_fmt_day_record(rec.get("lowest_load_day")))}</span>'
+            f'</div>'
         )
     if rec.get("lowest_utility_day") or rec.get("highest_utility_day"):
-        record_rows.append(
-            f'<tr><td class="health-label">Utility day</td>'
-            f'<td class="v">Lowest: {esc(_fmt_day_record(rec.get("lowest_utility_day")))}</td>'
-            f'<td class="muted">Highest: {esc(_fmt_day_record(rec.get("highest_utility_day")))}</td></tr>'
+        record_cards.append(
+            f'<div class="trend-stat">'
+            f'<span class="trend-stat-label">Lowest Utility Day</span>'
+            f'<b class="trend-stat-value">{esc(_fmt_day_record(rec.get("lowest_utility_day")))}</b>'
+            f'<span class="trend-stat-sub">Highest: {esc(_fmt_day_record(rec.get("highest_utility_day")))}</span>'
+            f'</div>'
         )
     records_block = (
-        '<div class="trend-summary"><div class="table-wrap"><table>'
-        f'<tbody>{"".join(record_rows)}</tbody></table></div></div>'
-        if record_rows
+        f'<div class="trend-summary"><div class="trend-summary-grid">{"".join(record_cards)}</div></div>'
+        if record_cards
         else ""
     )
 
@@ -1008,97 +1023,118 @@ def build_dashboard_html(dashboard_data: dict[str, Any]) -> str:
     </section>
 
     <section class="tab-panel" id="tab-energy" data-tab-panel="energy" aria-label="Energy">
-      <article class="panel" id="energy-trend">
-        <div class="eyebrow">
-          <h2>Energy Trend</h2>
-          <div class="trend-controls">
-            <div class="stepper">
-              <button type="button" data-trend-step="-1" aria-label="Previous period">&#8249;</button>
-              <span data-trend-period aria-live="polite">--</span>
-              <button type="button" data-trend-step="1" aria-label="Next period">&#8250;</button>
-            </div>
-            <div class="segmented" role="group" aria-label="Group energy by">
-              <button type="button" data-trend-view="day" aria-pressed="true">Day</button>
-              <button type="button" data-trend-view="month" aria-pressed="false">Month</button>
-              <button type="button" data-trend-view="year" aria-pressed="false">Year</button>
-            </div>
-          </div>
+      <div class="energy-subnav">
+        <div class="segmented" role="group" aria-label="Energy views">
+          <button type="button" data-energy-subview="overview" aria-pressed="true">Overview</button>
+          <button type="button" data-energy-subview="history" aria-pressed="false">History</button>
+          <button type="button" data-energy-subview="units" aria-pressed="false">Units</button>
         </div>
-        <div class="legend">
-          <span><i class="seg-solar"></i>Solar <b data-trend-total="solar">--</b></span>
-          <span><i class="seg-grid"></i>Utility <b data-trend-total="utility">--</b></span>
-          <span><i class="seg-load"></i>Load <b data-trend-total="load">--</b></span>
-        </div>
-        <div class="chart" id="energy-trend-chart"></div>
-        <div class="trend-summary" data-trend-summary hidden>
-          <div class="trend-summary-grid">
-            <div class="trend-stat">
-              <span class="trend-stat-label" data-trend-stat-label="grid-share">Grid Share</span>
-              <b class="trend-stat-value" data-trend-stat="grid-share">--</b>
-              <span class="trend-stat-sub" data-trend-stat-sub="grid-share"></span>
-            </div>
-            <div class="trend-stat">
-              <span class="trend-stat-label" data-trend-stat-label="vs-prev">vs Previous Month</span>
-              <b class="trend-stat-value" data-trend-stat="vs-prev">--</b>
-              <span class="trend-stat-sub" data-trend-stat-sub="vs-prev"></span>
-            </div>
-            <div class="trend-stat">
-              <span class="trend-stat-label" data-trend-stat-label="overhead">System Overhead</span>
-              <b class="trend-stat-value" data-trend-stat="overhead">--</b>
-              <span class="trend-stat-sub" data-trend-stat-sub="overhead"></span>
-            </div>
-          </div>
-          <p class="trend-verdict" data-trend-verdict></p>
-        </div>
-        <p class="muted small" data-trend-note>Past days come from the finalized daily ledger; today is live so far.</p>
-      </article>
-      {energy_rankings_html}
-      {utility_units_html}
-      <div class="two">
-        <article class="panel">
-          <div class="eyebrow"><h2>Today's Balance</h2>{_inline_badge('Data ' + quality_display, quality_badge_class)}</div>
-          {balance_html}
-        </article>
-        <article class="panel">
-          <div class="eyebrow"><h2>Energy Insights</h2>{insight_badge}</div>
-          <div class="table-wrap"><table>
-            <thead><tr><th>Measure</th><th class="r">Today</th><th class="r">Usual</th><th class="r">Status</th></tr></thead>
-            <tbody>{insight_rows_html}</tbody>
-          </table></div>
-          <p class="muted small">Same-time comparison against recent local history, without extra Growatt calls.</p>
-        </article>
       </div>
-      <article class="panel">
-        <div class="eyebrow">
-          <h2>Load by Hour, kW</h2>
+
+      <div class="stack active" data-energy-panel="overview">
+        <div class="two">
+          <article class="panel">
+            <div class="eyebrow"><h2>Today's Balance</h2>{_inline_badge('Data ' + quality_display, quality_badge_class)}</div>
+            {balance_html}
+          </article>
+          <article class="panel">
+            <div class="eyebrow"><h2>Energy Insights</h2>{insight_badge}</div>
+            <div class="table-wrap"><table>
+              <thead><tr><th>Measure</th><th class="r">Today</th><th class="r">Usual</th><th class="r">Status</th></tr></thead>
+              <tbody>{insight_rows_html}</tbody>
+            </table></div>
+            <p class="muted small">Same-time comparison against recent local history, without extra Growatt calls.</p>
+          </article>
+        </div>
+        <article class="panel">
+          <div class="eyebrow">
+            <h2>Load by Hour, kW</h2>
+            <div class="legend">
+              <span><i class="seg-load"></i>Typical (median)</span>
+              <span><i class="line seg-ink"></i>High (80th percentile)</span>
+            </div>
+          </div>
+          <div class="chart" id="load-profile-chart"></div>
+          <p class="muted small">{esc(load_profile_night)} Used by the night planner with the clamped recency blend.</p>
+        </article>
+        <details class="panel source-drawer" id="energy-diagnostics">
+          <summary>Battery, forecast &amp; outlook diagnostics</summary>
+          <div class="stack">
+            <div class="two">
+              <article class="panel">
+                <div class="eyebrow">
+                  <h2>7-Day Battery Energy</h2>
+                  <div class="legend"><span><i class="seg-battery"></i>Charge</span><span><i class="seg-neutral"></i>Discharge</span></div>
+                </div>
+                <div class="chart" id="battery-energy-chart"></div>
+              </article>
+              <article class="panel">
+                <div class="eyebrow">
+                  <h2>Solar Forecast Against Actual</h2>
+                  <div class="legend"><span><i class="seg-neutral"></i>Forecast</span><span><i class="seg-solar"></i>Actual</span></div>
+                </div>
+                <div class="chart" id="forecast-accuracy-chart"></div>
+              </article>
+            </div>
+            <article class="panel">
+              <div class="eyebrow"><h2>Energy Outlook</h2>{_inline_badge('Confidence: ' + str(energy_outlook_view['confidence']), 'badge-neutral')}</div>
+              <div class="table-wrap"><table><tbody>{outlook_rows_html}</tbody></table></div>
+            </article>
+          </div>
+        </details>
+      </div>
+
+      <div class="stack" data-energy-panel="history">
+        <article class="panel" id="energy-trend">
+          <div class="eyebrow">
+            <h2>Energy Trend</h2>
+            <div class="trend-controls">
+              <div class="stepper">
+                <button type="button" data-trend-step="-1" aria-label="Previous period">&#8249;</button>
+                <span data-trend-period aria-live="polite">--</span>
+                <button type="button" data-trend-step="1" aria-label="Next period">&#8250;</button>
+              </div>
+              <div class="segmented" role="group" aria-label="Group energy by">
+                <button type="button" data-trend-view="day" aria-pressed="true">Day</button>
+                <button type="button" data-trend-view="month" aria-pressed="false">Month</button>
+                <button type="button" data-trend-view="year" aria-pressed="false">Year</button>
+              </div>
+            </div>
+          </div>
           <div class="legend">
-            <span><i class="seg-load"></i>Typical (median)</span>
-            <span><i class="line seg-ink"></i>High (80th percentile)</span>
+            <span><i class="seg-solar"></i>Solar <b data-trend-total="solar">--</b></span>
+            <span><i class="seg-grid"></i>Utility <b data-trend-total="utility">--</b></span>
+            <span><i class="seg-load"></i>Load <b data-trend-total="load">--</b></span>
           </div>
-        </div>
-        <div class="chart" id="load-profile-chart"></div>
-        <p class="muted small">{esc(load_profile_night)} Shadow view: the night planner does not use it yet.</p>
-      </article>
-      <div class="two">
-        <article class="panel">
-          <div class="eyebrow">
-            <h2>7-Day Battery Energy</h2>
-            <div class="legend"><span><i class="seg-battery"></i>Charge</span><span><i class="seg-neutral"></i>Discharge</span></div>
+          <div class="chart" id="energy-trend-chart"></div>
+          <div class="trend-summary" data-trend-summary hidden>
+            <div class="trend-summary-grid">
+              <div class="trend-stat">
+                <span class="trend-stat-label" data-trend-stat-label="grid-share">Grid Share</span>
+                <b class="trend-stat-value" data-trend-stat="grid-share">--</b>
+                <span class="trend-stat-sub" data-trend-stat-sub="grid-share"></span>
+              </div>
+              <div class="trend-stat">
+                <span class="trend-stat-label" data-trend-stat-label="vs-prev">vs Previous Month</span>
+                <b class="trend-stat-value" data-trend-stat="vs-prev">--</b>
+                <span class="trend-stat-sub" data-trend-stat-sub="vs-prev"></span>
+              </div>
+              <div class="trend-stat">
+                <span class="trend-stat-label" data-trend-stat-label="overhead">System Overhead</span>
+                <b class="trend-stat-value" data-trend-stat="overhead">--</b>
+                <span class="trend-stat-sub" data-trend-stat-sub="overhead"></span>
+              </div>
+            </div>
+            <p class="trend-verdict" data-trend-verdict></p>
           </div>
-          <div class="chart" id="battery-energy-chart"></div>
+          <p class="muted small" data-trend-note>Past days come from the finalized daily ledger; today is live so far.</p>
         </article>
-        <article class="panel">
-          <div class="eyebrow">
-            <h2>Solar Forecast Against Actual</h2>
-            <div class="legend"><span><i class="seg-neutral"></i>Forecast</span><span><i class="seg-solar"></i>Actual</span></div>
-          </div>
-          <div class="chart" id="forecast-accuracy-chart"></div>
-        </article>
+        {energy_rankings_html}
       </div>
-      <article class="panel">
-        <div class="eyebrow"><h2>Energy Outlook</h2>{_inline_badge('Confidence: ' + str(energy_outlook_view['confidence']), 'badge-neutral')}</div>
-        <div class="table-wrap"><table><tbody>{outlook_rows_html}</tbody></table></div>
-      </article>
+
+      <div class="stack" data-energy-panel="units">
+        {utility_units_html}
+      </div>
     </section>
 
     <section class="tab-panel" id="tab-automation" data-tab-panel="automation" aria-label="Automation">
