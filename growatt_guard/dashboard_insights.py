@@ -4,7 +4,7 @@ from typing import Any
 
 from growatt_guard.growatt_api import estimate_topup_for_sunrise, format_duration_minutes
 from growatt_guard.dashboard_metrics import _fmt_kwh, _fmt_pct, _fmt_w, _parse_metric_timestamp
-from growatt_guard.load_profile import planning_night_load
+from growatt_guard.load_profile import RECENCY_BLEND_WEIGHT, planning_night_load
 from growatt_guard.state import read_discharge_rate_history
 
 from growatt_guard.dashboard_planning import _positive_metric
@@ -332,6 +332,7 @@ def build_tonight_risk(
     tz: dt.tzinfo | None = None,
     hours_to_sunset: float | None = None,
     pv_remaining_kwh: float | None = None,
+    recency_weight: float = RECENCY_BLEND_WEIGHT,
 ) -> dict[str, Any]:
     """Project tonight's sunrise SOC and the top-up it needs.
 
@@ -411,7 +412,12 @@ def build_tonight_risk(
 
     history = read_discharge_rate_history()
     load_w, source = planning_night_load(
-        metric_rows or [], history, now=now, hours=duration_hours, tz=tz
+        metric_rows or [],
+        history,
+        now=now,
+        hours=duration_hours,
+        tz=tz,
+        recency_weight=recency_weight,
     )
     if load_w is None:
         battery_net_w = live_metrics.get("battery_net_w")

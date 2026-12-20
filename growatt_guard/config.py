@@ -96,6 +96,7 @@ class Config:
     auto_topup_max_minutes: float = 0.0
     auto_topup_target_soc: float = 0.0
     auto_topup_headroom_soc: float = 0.0
+    auto_topup_recency_blend_weight: float = 0.5
     auto_topup_morning_target_enabled: bool = True
     preserve_schedule_aware_skip_enabled: bool = True
     auto_topup_solar_skip_kwh_m2: float = 0.0
@@ -242,6 +243,8 @@ def validate_config(config: Config) -> list[str]:
         )
     if config.auto_topup_max_minutes < 0:
         warnings.append("AUTO_TOPUP_MAX_MINUTES must not be negative")
+    if not (0.0 <= config.auto_topup_recency_blend_weight <= 1.0):
+        warnings.append("AUTO_TOPUP_RECENCY_BLEND_WEIGHT must be between 0 and 1")
     if config.app_health_failure_threshold < 1:
         warnings.append("APP_HEALTH_FAILURE_THRESHOLD must be at least 1")
     if config.app_health_timeout_seconds <= 0:
@@ -348,6 +351,7 @@ def load_config() -> Config:
         auto_topup_max_minutes=float(env("AUTO_TOPUP_MAX_MINUTES", "0")),
         auto_topup_target_soc=float(env("AUTO_TOPUP_TARGET_SOC", "0")),
         auto_topup_headroom_soc=float(env("AUTO_TOPUP_HEADROOM_SOC", "3")),
+        auto_topup_recency_blend_weight=float(env("AUTO_TOPUP_RECENCY_BLEND_WEIGHT", "0.5")),
         auto_topup_morning_target_enabled=str_to_bool(env("AUTO_TOPUP_MORNING_TARGET_ENABLED"), default=True),
         preserve_schedule_aware_skip_enabled=str_to_bool(env("PRESERVE_SCHEDULE_AWARE_SKIP_ENABLED"), default=True),
         auto_topup_solar_skip_kwh_m2=float(env("AUTO_TOPUP_SOLAR_SKIP_KWH_M2", "0")),

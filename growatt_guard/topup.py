@@ -318,6 +318,7 @@ def command_auto_topup_check(config: Config) -> int:
         now=planned_at,
         hours=hrs,
         tz=night_tz,
+        recency_weight=config.auto_topup_recency_blend_weight,
     )
     load_w = _planning_load_w(live_load_w, learned_load_w)
     if learned_load_w is not None:

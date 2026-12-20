@@ -237,6 +237,7 @@ def build_dashboard_data_payload(
     tonight_floor_soc: float = 35.0,
     tonight_comfortable_soc: float = 45.0,
     load_profile_history: list[dict[str, Any]] | None = None,
+    auto_topup_recency_blend_weight: float = 0.5,
 ) -> dict[str, Any]:
     now = now or dt.datetime.now().astimezone()
     site_tz = resolve_timezone(schedule.get("timezone"))
@@ -296,6 +297,7 @@ def build_dashboard_data_payload(
         metric_rows=profile_history,
         now=now,
         tz=resolve_timezone(schedule.get("timezone")),
+        recency_weight=auto_topup_recency_blend_weight,
     )
     battery_net_w = _numeric_metric(live_metrics.get("battery_net_w")) or 0.0
     battery_flow_dir = "discharging" if battery_net_w > 0 else ("charging" if battery_net_w < 0 else "standby")
