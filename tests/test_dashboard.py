@@ -1112,6 +1112,62 @@ class DashboardTests(unittest.TestCase):
         self.assertIn("Rain-adjusted from 30.5 kWh", html)
         self.assertIn("60% conservative default factor", html)
 
+    def test_dashboard_labels_sunny_calibrated_forecast(self):
+        status = {
+            "device": {"capacity": "85%"},
+            "storage_params": {
+                "outputConfig": "0",
+                "storageBean": {
+                    "ppv": 2900,
+                    "epvToday": 25.1,
+                },
+            },
+        }
+        schedule = {"timezone": "Africa/Lagos", "jobs": []}
+
+        with patch("growatt_guard.dashboard_viewmodel.read_pause_state", return_value=None), patch(
+            "growatt_guard.dashboard_viewmodel.read_battery_alert_state", return_value=None
+        ), patch(
+            "growatt_guard.dashboard_viewmodel.read_growatt_cloud_failure_state", return_value={}
+        ), patch(
+            "growatt_guard.dashboard_viewmodel.read_mode_audit_rows", return_value=[]
+        ), patch(
+            "growatt_guard.dashboard_viewmodel.read_pvoutput_state", return_value=None
+        ), patch(
+            "growatt_guard.dashboard_viewmodel.build_chart_data",
+            return_value={"labels": [], "preserve_checks": [], "utility_switches": [], "watchdog_repairs": []},
+        ):
+            html = render_dashboard_html(
+                status,
+                schedule,
+                {"dates": {}},
+                ThresholdDecision(
+                    30,
+                    "sunny forecast: max cloud 7%, rain 0.2mm",
+                    weather_category="sunny",
+                    cloud_cover=7,
+                    precipitation_mm=0.2,
+                ),
+                pv_forecast={
+                    "tomorrow_kwh": 23.0,
+                    "base_tomorrow_kwh": 30.3,
+                    "today_remaining_kwh": 10.0,
+                    "panel_kwp": 9.5,
+                    "weather_adjusted": True,
+                    "weather_adjustment_factor": 0.76,
+                    "weather_adjustment_source": "learned from recent sunny days",
+                    "tomorrow_weather_category": "sunny",
+                    "tomorrow_cloud_cover": 7,
+                    "tomorrow_precipitation_mm": 0.2,
+                },
+            )
+
+        self.assertIn("Tomorrow PV", html)
+        self.assertIn("23.0 kWh", html)
+        self.assertIn("Sunny-calibrated", html)
+        self.assertIn("Sunny-calibrated from 30.3 kWh", html)
+        self.assertIn("76% learned from recent sunny days factor", html)
+
     def test_dashboard_asset_for_path_handles_missing_json(self):
         with TemporaryDirectory() as tmpdir:
             output = Path(tmpdir) / "dashboard.html"

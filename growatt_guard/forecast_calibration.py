@@ -4,6 +4,7 @@ import datetime as dt
 import statistics
 from typing import Any
 
+from growatt_guard.daily_generation import read_daily_generation
 from growatt_guard.state import (
     read_forecast_calibration_history,
     write_forecast_calibration_history,
@@ -25,6 +26,24 @@ RAINY_FORECAST_RECENT_DAYS = 14
 RAINY_FORECAST_DEFAULT_FACTOR = 0.60
 RAINY_FORECAST_MIN_FACTOR = 0.40
 RAINY_FORECAST_MAX_FACTOR = 1.00
+# Sunny days also drift seasonally (e.g. Harmattan haze/dust, winter sun angle),
+# so learn a rolling factor over recent uncapped sunny days for the dashboard.
+SUNNY_FORECAST_RECENT_DAYS = 14
+SUNNY_FORECAST_DEFAULT_FACTOR = 1.00
+SUNNY_FORECAST_MIN_FACTOR = 0.50
+SUNNY_FORECAST_MAX_FACTOR = 1.15
+
+
+def _capped_dates_from_ledger() -> set[str]:
+    try:
+        rows = read_daily_generation()
+    except Exception:  # noqa: BLE001 - calibration must stay resilient if ledger is unreadable
+        return set()
+    return {
+        str(row["date"])
+        for row in rows
+        if row.get("date") and (_number(row.get("capped_min")) or 0.0) > 0.0
+    }
 
 
 def _number(value: Any) -> float | None:
@@ -123,6 +142,8 @@ def summarize_pv_remaining_fraction(
 def _summarize(
     rows: list[dict[str, Any]],
     sunny_threshold_kwh_m2: float,
+    *,
+    capped_dates: set[str] | None = None,
 ) -> dict[str, Any]:
     completed = [
         row for row in rows
@@ -180,12 +201,43 @@ def _summarize(
 
     sunny_rows = [
         row for row in completed
-        if sunny_threshold_kwh_m2 > 0
-        and (_number(row.get("irradiance_kwh_m2")) or 0) >= sunny_threshold_kwh_m2
-        and str(row.get("weather_category", "")).strip().lower() != "rainy/cloudy"
+        if str(row.get("weather_category", "")).strip().lower() == "sunny"
+        or (
+            sunny_threshold_kwh_m2 > 0
+            and (_number(row.get("irradiance_kwh_m2")) or 0) >= sunny_threshold_kwh_m2
+            and str(row.get("weather_category", "")).strip().lower() != "rainy/cloudy"
+        )
     ]
     sunny_predicted = sum(float(row["predicted_kwh"]) for row in sunny_rows)
     sunny_actual = sum(float(row["actual_kwh"]) for row in sunny_rows)
+    capped_set = _capped_dates_from_ledger() if capped_dates is None else capped_dates
+    uncapped_sunny_rows = [
+        row for row in sunny_rows
+        if str(row.get("forecast_date", "")) not in capped_set
+    ]
+    recent_sunny_rows = uncapped_sunny_rows[-SUNNY_FORECAST_RECENT_DAYS:]
+    recent_sunny_predicted = sum(float(row["predicted_kwh"]) for row in recent_sunny_rows)
+    recent_sunny_actual = sum(float(row["actual_kwh"]) for row in recent_sunny_rows)
+    recent_sunny_ratio = (
+        recent_sunny_actual / recent_sunny_predicted if recent_sunny_predicted > 0 else None
+    )
+    sunny_recent_sample_count = len(recent_sunny_rows)
+    sunny_errors = [
+        float(row["actual_kwh"]) - float(row["predicted_kwh"])
+        for row in recent_sunny_rows
+    ]
+    sunny_factor = SUNNY_FORECAST_DEFAULT_FACTOR
+    sunny_factor_source = "unadjusted default"
+    if sunny_recent_sample_count >= FORECAST_CALIBRATION_MIN_SAMPLES and recent_sunny_ratio is not None:
+        sunny_factor = round(
+            min(SUNNY_FORECAST_MAX_FACTOR, max(SUNNY_FORECAST_MIN_FACTOR, recent_sunny_ratio)),
+            2,
+        )
+        sunny_factor_source = "learned from recent sunny days"
+        recommendation = (
+            f"{recommendation} Sunny forecasts use {sunny_factor * 100:.0f}% of the Open-Meteo base, "
+            f"learned from the last {sunny_recent_sample_count} uncapped day(s)."
+        )
 
     return {
         "sample_count": sample_count,
@@ -206,7 +258,18 @@ def _summarize(
         ),
         "rainy_adjustment_source": rainy_factor_source,
         "sunny_sample_count": len(sunny_rows),
+        "sunny_recent_sample_count": sunny_recent_sample_count,
         "sunny_actual_to_forecast_ratio": round(sunny_actual / sunny_predicted, 3) if sunny_predicted > 0 else None,
+        "sunny_recent_actual_to_forecast_ratio": (
+            round(recent_sunny_ratio, 3) if recent_sunny_ratio is not None else None
+        ),
+        "sunny_adjustment_factor": sunny_factor,
+        "sunny_mean_absolute_error_kwh": (
+            round(sum(abs(error) for error in sunny_errors) / sunny_recent_sample_count, 2)
+            if sunny_errors
+            else None
+        ),
+        "sunny_adjustment_source": sunny_factor_source,
         "recent": completed[-7:],
     }
 
@@ -215,12 +278,14 @@ def summarize_forecast_calibration(
     *,
     current_performance_ratio: float | None = None,
     sunny_threshold_kwh_m2: float = 0.0,
+    capped_dates: set[str] | None = None,
 ) -> dict[str, Any]:
     # Retained for caller compatibility; weather calibration must not tune it.
     del current_performance_ratio
     return _summarize(
         read_forecast_calibration_history(),
         sunny_threshold_kwh_m2,
+        capped_dates=capped_dates,
     )
 
 
@@ -231,6 +296,7 @@ def update_forecast_calibration(
     current_performance_ratio: float | None = None,
     sunny_threshold_kwh_m2: float = 0.0,
     now: dt.datetime | None = None,
+    capped_dates: set[str] | None = None,
 ) -> dict[str, Any]:
     # Retained for caller compatibility; weather calibration must not tune it.
     del current_performance_ratio
@@ -281,14 +347,14 @@ def update_forecast_calibration(
 
     rows.sort(key=lambda row: str(row.get("forecast_date", "")))
     write_forecast_calibration_history(rows)
-    return _summarize(rows, sunny_threshold_kwh_m2)
+    return _summarize(rows, sunny_threshold_kwh_m2, capped_dates=capped_dates)
 
 
 def apply_weather_adjustment(
     pv_forecast: dict[str, Any] | None,
     calibration: dict[str, Any],
 ) -> dict[str, Any] | None:
-    """Apply a non-compounding rainy/cloudy factor to the headline PV forecast."""
+    """Apply a non-compounding weather calibration factor to the headline PV forecast."""
     if pv_forecast is None:
         return None
 
@@ -300,18 +366,29 @@ def apply_weather_adjustment(
 
     pv_forecast["base_tomorrow_kwh"] = round(base_kwh, 1)
     category = str(pv_forecast.get("tomorrow_weather_category") or "").strip().lower()
-    if category != "rainy/cloudy":
-        pv_forecast["weather_adjusted"] = False
+    if category == "rainy/cloudy":
+        factor = _number(calibration.get("rainy_adjustment_factor"))
+        if factor is None:
+            factor = RAINY_FORECAST_DEFAULT_FACTOR
+        factor = min(RAINY_FORECAST_MAX_FACTOR, max(RAINY_FORECAST_MIN_FACTOR, factor))
+        pv_forecast["tomorrow_kwh"] = round(base_kwh * factor, 1)
+        pv_forecast["weather_adjusted"] = True
+        pv_forecast["weather_adjustment_factor"] = round(factor, 2)
+        pv_forecast["weather_adjustment_source"] = str(
+            calibration.get("rainy_adjustment_source") or "conservative default"
+        )
         return pv_forecast
 
-    factor = _number(calibration.get("rainy_adjustment_factor"))
-    if factor is None:
-        factor = RAINY_FORECAST_DEFAULT_FACTOR
-    factor = min(RAINY_FORECAST_MAX_FACTOR, max(RAINY_FORECAST_MIN_FACTOR, factor))
-    pv_forecast["tomorrow_kwh"] = round(base_kwh * factor, 1)
-    pv_forecast["weather_adjusted"] = True
-    pv_forecast["weather_adjustment_factor"] = round(factor, 2)
-    pv_forecast["weather_adjustment_source"] = str(
-        calibration.get("rainy_adjustment_source") or "conservative default"
-    )
+    if category == "sunny":
+        sunny_source = str(calibration.get("sunny_adjustment_source") or "").strip()
+        factor = _number(calibration.get("sunny_adjustment_factor"))
+        if factor is not None and sunny_source == "learned from recent sunny days":
+            factor = min(SUNNY_FORECAST_MAX_FACTOR, max(SUNNY_FORECAST_MIN_FACTOR, factor))
+            pv_forecast["tomorrow_kwh"] = round(base_kwh * factor, 1)
+            pv_forecast["weather_adjusted"] = True
+            pv_forecast["weather_adjustment_factor"] = round(factor, 2)
+            pv_forecast["weather_adjustment_source"] = sunny_source
+            return pv_forecast
+
+    pv_forecast["weather_adjusted"] = False
     return pv_forecast
