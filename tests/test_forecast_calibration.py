@@ -130,6 +130,75 @@ class ForecastCalibrationTests(unittest.TestCase):
         self.assertEqual(forecast["tomorrow_kwh"], 23.3)
         self.assertFalse(forecast["weather_adjusted"])
 
+    def test_learns_sunny_factor_from_recent_uncapped_days_only(self):
+        now = dt.datetime(2026, 12, 21, 8, 0, tzinfo=dt.timezone.utc)
+        history = []
+        for days_ago in range(7, 0, -1):
+            forecast_date = (now - dt.timedelta(days=days_ago)).date()
+            # Day 7 was solar-capped (low actual from full battery) and must be excluded.
+            actual = 12.0 if days_ago == 7 else 22.5
+            history.append(
+                {
+                    "forecast_date": forecast_date.isoformat(),
+                    "predicted_kwh": 30.0,
+                    "actual_kwh": actual,
+                    "irradiance_kwh_m2": 5.2,
+                    "weather_category": "sunny",
+                }
+            )
+        capped_day = (now - dt.timedelta(days=7)).date().isoformat()
+        with TemporaryDirectory() as tmpdir, patch(
+            "growatt_guard.state.FORECAST_CALIBRATION_FILE", Path(tmpdir) / "forecast.json"
+        ):
+            write_forecast_calibration_history(history)
+            summary = summarize_forecast_calibration(
+                sunny_threshold_kwh_m2=4.0,
+                capped_dates={capped_day},
+            )
+
+        self.assertEqual(summary["sunny_sample_count"], 7)
+        self.assertEqual(summary["sunny_recent_sample_count"], 6)
+        self.assertEqual(summary["sunny_recent_actual_to_forecast_ratio"], 0.75)
+        self.assertEqual(summary["sunny_adjustment_factor"], 0.75)
+        self.assertEqual(summary["sunny_adjustment_source"], "learned from recent sunny days")
+        self.assertIn("Sunny forecasts use 75% of the Open-Meteo base", summary["recommendation"])
+
+    def test_applies_learned_sunny_factor_without_compounding(self):
+        forecast = {
+            "tomorrow_kwh": 30.3,
+            "tomorrow_weather_category": "sunny",
+        }
+        calibration = {
+            "sunny_adjustment_factor": 0.76,
+            "sunny_adjustment_source": "learned from recent sunny days",
+        }
+
+        apply_weather_adjustment(forecast, calibration)
+        apply_weather_adjustment(forecast, calibration)
+
+        self.assertEqual(forecast["base_tomorrow_kwh"], 30.3)
+        self.assertEqual(forecast["tomorrow_kwh"], 23.0)
+        self.assertTrue(forecast["weather_adjusted"])
+        self.assertEqual(forecast["weather_adjustment_factor"], 0.76)
+        self.assertEqual(forecast["weather_adjustment_source"], "learned from recent sunny days")
+
+    def test_does_not_adjust_sunny_forecast_before_learning(self):
+        forecast = {
+            "tomorrow_kwh": 30.3,
+            "tomorrow_weather_category": "sunny",
+        }
+
+        apply_weather_adjustment(
+            forecast,
+            {
+                "sunny_adjustment_factor": 1.0,
+                "sunny_adjustment_source": "unadjusted default",
+            },
+        )
+
+        self.assertEqual(forecast["tomorrow_kwh"], 30.3)
+        self.assertFalse(forecast["weather_adjusted"])
+
     def test_ignores_current_day_partial_pv_total(self):
         now = dt.datetime(2026, 7, 12, 12, 0, tzinfo=dt.timezone.utc)
         with TemporaryDirectory() as tmpdir, patch(

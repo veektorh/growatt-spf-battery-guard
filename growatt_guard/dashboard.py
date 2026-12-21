@@ -539,12 +539,14 @@ def build_dashboard_html(dashboard_data: dict[str, Any]) -> str:
             )
         else:
             _tomorrow_pv_detail += " Rain calibration is collecting comparable completed days."
-    _weather_sensitive_pv = False
+    _weather_adjusted_label = ""
     if pv_forecast and pv_forecast.get("weather_adjusted"):
         _base_tmr = pv_forecast.get("base_tomorrow_kwh")
         _factor = pv_forecast.get("weather_adjustment_factor")
         _factor_pct = f"{float(_factor) * 100:.0f}%" if isinstance(_factor, (int, float)) else "conservative"
         _factor_source = str(pv_forecast.get("weather_adjustment_source") or "rainy/cloudy")
+        _tmr_cat = str(pv_forecast.get("tomorrow_weather_category") or "").strip().lower()
+        _weather_adjusted_label = "Sunny-calibrated" if _tmr_cat == "sunny" else "Rain-adjusted"
         _condition_bits: list[str] = []
         _tomorrow_cloud = pv_forecast.get("tomorrow_cloud_cover")
         _tomorrow_rain = pv_forecast.get("tomorrow_precipitation_mm")
@@ -554,16 +556,15 @@ def build_dashboard_html(dashboard_data: dict[str, Any]) -> str:
             _condition_bits.append(f"{float(_tomorrow_rain):g} mm rain")
         _conditions = f" Forecast: {', '.join(_condition_bits)}." if _condition_bits else ""
         _tomorrow_pv_detail = (
-            f"Rain-adjusted from {_fmt_kwh(_base_tmr)} using a {_factor_pct} {_factor_source} factor."
+            f"{_weather_adjusted_label} from {_fmt_kwh(_base_tmr)} using a {_factor_pct} {_factor_source} factor."
             f"{_conditions}"
         )
-        _weather_sensitive_pv = True
     _kwp = pv_forecast.get("panel_kwp", 0) if pv_forecast else 0
     _weather_category = str(threshold.get("weather_category") or "").strip().lower()
     _has_weather_signal = _weather_category not in {"", "disabled", "unavailable", "not configured", "unknown"}
     if isinstance(_kwp, (int, float)) and _kwp > 0:
         _forecast_source = _tomorrow_pv_detail + f" {_fmt_g(float(_kwp))} kWp system."
-        _forecast_short_str = "Rain-adjusted" if _weather_sensitive_pv else "Open-Meteo estimate"
+        _forecast_short_str = _weather_adjusted_label or "Open-Meteo estimate"
     elif _has_weather_signal:
         _forecast_source = "Set PANEL_KWP to convert Open-Meteo irradiance into PV kWh."
         _forecast_short_str = "Needs PANEL_KWP"
