@@ -1,6 +1,6 @@
 # Growatt Guard Roadmap
 
-Last reviewed: 2026-12-20
+Last reviewed: 2026-12-21
 
 This is the working backlog for Growatt Guard. Priorities favor inverter safety,
 low Growatt API pressure, trustworthy decisions, and clear operations before
@@ -18,9 +18,9 @@ credentials.
 
 ### N37. Verify clamped overnight recency blend on live nights
 
-- Status: **code ready (PR pending owner go-ahead)**. Changes inverter mode
-  timing (`AUTO_TOPUP_RECENCY_BLEND_WEIGHT=0.5`, ratio clamped `0.75-1.30x`,
-  effective multiplier `0.875-1.15x`).
+- Status: **shipped 2026-12-20 (PR #175), 1 of 3 nights verified** (read-only
+  watch). Changes inverter mode timing (`AUTO_TOPUP_RECENCY_BLEND_WEIGHT=0.5`,
+  ratio clamped `0.75-1.30x`, effective multiplier `0.875-1.15x`).
 - Why / Evidence: causal backtest over 24 nights (`2026-11-12`..`2026-12-20`,
   38 complete nights total) showed `prev 00:00-06:00` vs `tonight 00:00-06:00`
   has `r = +0.442` because hot/quiet AC nights come in multi-night streaks.
@@ -35,6 +35,21 @@ credentials.
 - Done when: three comparable nights log the recency multiplier cleanly and
   arrive without unexpected shortfalls or overshoot regressions; then move to
   `Standing Watches` or close into `P1`.
+- Night 1 read, 2026-12-21 (`estate-24h`, `morning-watch` clean, `30%` sunrise
+  target): `18:00` logged `hourly profile median (weekend, 12.85h; recency
+  x0.91)` (`1563 W`, trimming `-9%` after 12-20's `1273 W` quiet night) and
+  finished `59% -> 80%` (`197/237 min`, `implied_rate_w=1920 W`; `21:17` SBU
+  retry succeeded at `21:18`). Load then stepped back up (`2.3-2.5 kW` through
+  `01:30`, `00:00-06:00` mean `1842 W`): a `00:00` reserve window (`53 min`,
+  `1498 W`, `recency x0.91`) set `Utility first` while `grid_v=216 V` but the
+  inverter did not close its AC relay (`grid_w=0`, draining `58% -> 50%`); the
+  `01:40` reserve window (`84 min`, `1465 W`, `recency x0.90`, target `51.5%`)
+  closed the relay (`grid_w=4.4 kW`) and finished `44% -> 52%` at `02:57`
+  (`77/84 min`, `implied_rate_w=1872 W`). Post-window (`02:57-06:55`) measured
+  `1468 W` mean load / `1433 W` mean discharge vs `1465 W` planned, arriving at
+  sunrise (`~06:52`) at `32%` (`+2` over `30%` target). All `03:00-05:40`
+  checks skipped cleanly under N36 (`topup-skipped-profile`), and tonight's
+  dashboard card already adapted upward to `recency x1.06`.
 
 ## Settled Decisions
 
