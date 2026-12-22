@@ -1151,7 +1151,8 @@ class DashboardTests(unittest.TestCase):
                 pv_forecast={
                     "tomorrow_kwh": 23.0,
                     "base_tomorrow_kwh": 30.3,
-                    "today_remaining_kwh": 10.0,
+                    "today_remaining_kwh": 7.6,
+                    "base_today_remaining_kwh": 10.0,
                     "panel_kwp": 9.5,
                     "weather_adjusted": True,
                     "weather_adjustment_factor": 0.76,
@@ -1159,6 +1160,10 @@ class DashboardTests(unittest.TestCase):
                     "tomorrow_weather_category": "sunny",
                     "tomorrow_cloud_cover": 7,
                     "tomorrow_precipitation_mm": 0.2,
+                    "today_weather_adjusted": True,
+                    "today_weather_adjustment_factor": 0.76,
+                    "today_weather_adjustment_source": "learned from recent sunny days",
+                    "today_weather_category": "sunny",
                 },
             )
 
@@ -1166,6 +1171,7 @@ class DashboardTests(unittest.TestCase):
         self.assertIn("23.0 kWh", html)
         self.assertIn("Sunny-calibrated", html)
         self.assertIn("Sunny-calibrated from 30.3 kWh", html)
+        self.assertIn("Sunny-calibrated from 10.0 kWh (76%)", html)
         self.assertIn("76% learned from recent sunny days factor", html)
 
     def test_dashboard_asset_for_path_handles_missing_json(self):

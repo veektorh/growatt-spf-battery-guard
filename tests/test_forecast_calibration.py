@@ -199,6 +199,49 @@ class ForecastCalibrationTests(unittest.TestCase):
         self.assertEqual(forecast["tomorrow_kwh"], 30.3)
         self.assertFalse(forecast["weather_adjusted"])
 
+    def test_applies_sunny_and_rainy_factors_to_today_without_compounding(self):
+        forecast = {
+            "tomorrow_kwh": 30.0,
+            "tomorrow_weather_category": "normal",
+            "today_kwh": 29.7,
+            "today_remaining_kwh": 29.7,
+            "today_weather_category": "sunny",
+        }
+        calibration = {
+            "sunny_adjustment_factor": 0.76,
+            "sunny_adjustment_source": "learned from recent sunny days",
+            "rainy_adjustment_factor": 0.81,
+            "rainy_adjustment_source": "learned from recent rainy/cloudy days",
+        }
+
+        apply_weather_adjustment(forecast, calibration)
+        apply_weather_adjustment(forecast, calibration)
+
+        self.assertEqual(forecast["tomorrow_kwh"], 30.0)
+        self.assertFalse(forecast["weather_adjusted"])
+        self.assertEqual(forecast["base_today_kwh"], 29.7)
+        self.assertEqual(forecast["base_today_remaining_kwh"], 29.7)
+        self.assertEqual(forecast["today_kwh"], 22.6)
+        self.assertEqual(forecast["today_remaining_kwh"], 22.6)
+        self.assertTrue(forecast["today_weather_adjusted"])
+        self.assertEqual(forecast["today_weather_adjustment_factor"], 0.76)
+
+        rainy_today = {
+            "tomorrow_kwh": 30.0,
+            "tomorrow_weather_category": "sunny",
+            "today_kwh": 20.0,
+            "today_remaining_kwh": 10.0,
+            "today_weather_category": "rainy/cloudy",
+        }
+        apply_weather_adjustment(rainy_today, calibration)
+        apply_weather_adjustment(rainy_today, calibration)
+
+        self.assertEqual(rainy_today["tomorrow_kwh"], 22.8)
+        self.assertEqual(rainy_today["today_kwh"], 16.2)
+        self.assertEqual(rainy_today["today_remaining_kwh"], 8.1)
+        self.assertTrue(rainy_today["today_weather_adjusted"])
+        self.assertEqual(rainy_today["today_weather_adjustment_factor"], 0.81)
+
     def test_ignores_current_day_partial_pv_total(self):
         now = dt.datetime(2026, 7, 12, 12, 0, tzinfo=dt.timezone.utc)
         with TemporaryDirectory() as tmpdir, patch(

@@ -468,6 +468,15 @@ def get_pv_forecast(
         forecast=forecast,
     )
 
+    today_weather: dict[str, Any] = {}
+    try:
+        today_weather = summarize_forecast_day_weather(
+            forecast,
+            _now.date(),
+        )
+    except Exception as exc:  # noqa: BLE001
+        logging.debug("Today weather regime unavailable: %s", exc)
+
     tomorrow_weather: dict[str, Any] = {}
     try:
         tomorrow_weather = summarize_forecast_day_weather(
@@ -502,6 +511,9 @@ def get_pv_forecast(
         "today_irradiance_kwh_m2": round(ghi_today, 2) if ghi_today is not None else None,
         "panel_kwp": panel_kwp,
         "performance_ratio": pr,
+        "today_weather_category": today_weather.get("weather_category"),
+        "today_cloud_cover": today_weather.get("cloud_cover"),
+        "today_precipitation_mm": today_weather.get("precipitation_mm"),
         "tomorrow_weather_category": tomorrow_weather.get("weather_category"),
         "tomorrow_cloud_cover": tomorrow_weather.get("cloud_cover"),
         "tomorrow_precipitation_mm": tomorrow_weather.get("precipitation_mm"),

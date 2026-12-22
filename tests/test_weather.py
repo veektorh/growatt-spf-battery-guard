@@ -357,6 +357,8 @@ class GetTodayRemainingSolarKwhM2Tests(unittest.TestCase):
                     + [f"{tomorrow.isoformat()}T{h:02d}:00" for h in range(24)]
                 ),
                 "shortwave_radiation": radiation + radiation,
+                "cloud_cover": [10.0] * 24 + [85.0] * 24,
+                "precipitation": [0.0] * 24 + [0.2] * 24,
             }
         }
         with patch("growatt_guard.weather.fetch_weather_forecast", return_value=forecast):
@@ -369,6 +371,8 @@ class GetTodayRemainingSolarKwhM2Tests(unittest.TestCase):
         self.assertEqual(corrected["today_kwh"], 36.0)
         self.assertEqual(corrected["today_remaining_kwh"], 7.2)
         self.assertEqual(corrected["today_remaining_fraction"], 0.2)
+        self.assertEqual(corrected["today_weather_category"], "sunny")
+        self.assertEqual(corrected["tomorrow_weather_category"], "rainy/cloudy")
         self.assertGreater(linear["today_remaining_kwh"], 14.0)
 
 

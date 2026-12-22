@@ -157,6 +157,11 @@ _PV_FORECAST_VIEW_KEYS = (
     "tomorrow_weather_category",
     "tomorrow_cloud_cover",
     "tomorrow_precipitation_mm",
+    "today_weather_adjusted",
+    "base_today_remaining_kwh",
+    "today_weather_adjustment_factor",
+    "today_weather_adjustment_source",
+    "today_weather_category",
     "calibration",
 )
 

@@ -350,45 +350,76 @@ def update_forecast_calibration(
     return _summarize(rows, sunny_threshold_kwh_m2, capped_dates=capped_dates)
 
 
-def apply_weather_adjustment(
-    pv_forecast: dict[str, Any] | None,
+def _resolve_weather_factor(
+    category: str,
     calibration: dict[str, Any],
-) -> dict[str, Any] | None:
-    """Apply a non-compounding weather calibration factor to the headline PV forecast."""
-    if pv_forecast is None:
-        return None
-
-    base_kwh = _number(pv_forecast.get("base_tomorrow_kwh"))
-    if base_kwh is None:
-        base_kwh = _number(pv_forecast.get("tomorrow_kwh"))
-    if base_kwh is None:
-        return pv_forecast
-
-    pv_forecast["base_tomorrow_kwh"] = round(base_kwh, 1)
-    category = str(pv_forecast.get("tomorrow_weather_category") or "").strip().lower()
+) -> tuple[float, str] | None:
     if category == "rainy/cloudy":
         factor = _number(calibration.get("rainy_adjustment_factor"))
         if factor is None:
             factor = RAINY_FORECAST_DEFAULT_FACTOR
         factor = min(RAINY_FORECAST_MAX_FACTOR, max(RAINY_FORECAST_MIN_FACTOR, factor))
-        pv_forecast["tomorrow_kwh"] = round(base_kwh * factor, 1)
-        pv_forecast["weather_adjusted"] = True
-        pv_forecast["weather_adjustment_factor"] = round(factor, 2)
-        pv_forecast["weather_adjustment_source"] = str(
-            calibration.get("rainy_adjustment_source") or "conservative default"
-        )
-        return pv_forecast
+        source = str(calibration.get("rainy_adjustment_source") or "conservative default")
+        return factor, source
 
     if category == "sunny":
         sunny_source = str(calibration.get("sunny_adjustment_source") or "").strip()
         factor = _number(calibration.get("sunny_adjustment_factor"))
         if factor is not None and sunny_source == "learned from recent sunny days":
             factor = min(SUNNY_FORECAST_MAX_FACTOR, max(SUNNY_FORECAST_MIN_FACTOR, factor))
+            return factor, sunny_source
+
+    return None
+
+
+def apply_weather_adjustment(
+    pv_forecast: dict[str, Any] | None,
+    calibration: dict[str, Any],
+) -> dict[str, Any] | None:
+    """Apply a non-compounding weather calibration factor to today and tomorrow PV forecasts."""
+    if pv_forecast is None:
+        return None
+
+    base_kwh = _number(pv_forecast.get("base_tomorrow_kwh"))
+    if base_kwh is None:
+        base_kwh = _number(pv_forecast.get("tomorrow_kwh"))
+    if base_kwh is not None:
+        pv_forecast["base_tomorrow_kwh"] = round(base_kwh, 1)
+        category = str(pv_forecast.get("tomorrow_weather_category") or "").strip().lower()
+        resolved = _resolve_weather_factor(category, calibration)
+        if resolved is not None:
+            factor, source = resolved
             pv_forecast["tomorrow_kwh"] = round(base_kwh * factor, 1)
             pv_forecast["weather_adjusted"] = True
             pv_forecast["weather_adjustment_factor"] = round(factor, 2)
-            pv_forecast["weather_adjustment_source"] = sunny_source
-            return pv_forecast
+            pv_forecast["weather_adjustment_source"] = source
+        else:
+            pv_forecast["weather_adjusted"] = False
 
-    pv_forecast["weather_adjusted"] = False
+    base_today_kwh = _number(pv_forecast.get("base_today_kwh"))
+    if base_today_kwh is None:
+        base_today_kwh = _number(pv_forecast.get("today_kwh"))
+    base_today_remaining_kwh = _number(pv_forecast.get("base_today_remaining_kwh"))
+    if base_today_remaining_kwh is None:
+        base_today_remaining_kwh = _number(pv_forecast.get("today_remaining_kwh"))
+
+    if base_today_kwh is not None or base_today_remaining_kwh is not None:
+        if base_today_kwh is not None:
+            pv_forecast["base_today_kwh"] = round(base_today_kwh, 1)
+        if base_today_remaining_kwh is not None:
+            pv_forecast["base_today_remaining_kwh"] = round(base_today_remaining_kwh, 1)
+        today_category = str(pv_forecast.get("today_weather_category") or "").strip().lower()
+        today_resolved = _resolve_weather_factor(today_category, calibration)
+        if today_resolved is not None:
+            factor, source = today_resolved
+            if base_today_kwh is not None:
+                pv_forecast["today_kwh"] = round(base_today_kwh * factor, 1)
+            if base_today_remaining_kwh is not None:
+                pv_forecast["today_remaining_kwh"] = round(base_today_remaining_kwh * factor, 1)
+            pv_forecast["today_weather_adjusted"] = True
+            pv_forecast["today_weather_adjustment_factor"] = round(factor, 2)
+            pv_forecast["today_weather_adjustment_source"] = source
+        else:
+            pv_forecast["today_weather_adjusted"] = False
+
     return pv_forecast
