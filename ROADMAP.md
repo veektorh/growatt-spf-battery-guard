@@ -1,6 +1,6 @@
 # Growatt Guard Roadmap
 
-Last reviewed: 2026-12-21
+Last reviewed: 2026-12-22
 
 This is the working backlog for Growatt Guard. Priorities favor inverter safety,
 low Growatt API pressure, trustworthy decisions, and clear operations before
@@ -18,7 +18,7 @@ credentials.
 
 ### N37. Verify clamped overnight recency blend on live nights
 
-- Status: **shipped 2026-12-20 (PR #175), 1 of 3 nights verified** (read-only
+- Status: **shipped 2026-12-20 (PR #175), 2 of 3 nights verified** (read-only
   watch). Changes inverter mode timing (`AUTO_TOPUP_RECENCY_BLEND_WEIGHT=0.5`,
   ratio clamped `0.75-1.30x`, effective multiplier `0.875-1.15x`).
 - Why / Evidence: causal backtest over 24 nights (`2026-11-12`..`2026-12-20`,
@@ -50,6 +50,22 @@ credentials.
   sunrise (`~06:52`) at `32%` (`+2` over `30%` target). All `03:00-05:40`
   checks skipped cleanly under N36 (`topup-skipped-profile`), and tonight's
   dashboard card already adapted upward to `recency x1.06`.
+- Night 2 read, 2026-12-22 (`estate-24h`, `morning-watch` clean at `35%`, `30%`
+  sunrise target): `18:00` logged `hourly profile median (weekday, 12.85h;
+  recency x1.06)` (`1826 W`, target `79.6%`, `311 min`) and finished early
+  `52% -> 80%` at `22:32` (`272/311 min`, `implied_rate_w=1854 W`), returning
+  cleanly to `SBU priority`. Overnight load then ran much hotter than plan
+  (`22:35-05:00` mean `2432 W` load / `2593 W` battery discharge, `+33%` /
+  `+42%` over plan; `00:00-06:00` mean `2314 W`). `00:40-02:00` skipped as
+  `topup-skipped-short` (`1.1-15.7 min < 20 min`), `02:20` (`49%`, `40 min`)
+  and `02:40` (`47%`, `41 min`) skipped as `topup-skipped-sunny` (`solar 5.1
+  kWh/m² >= 4`), and `03:00-05:40` skipped under N36 (`topup-skipped-profile`).
+  Because Guard did not run a second window, the battery hit the inverter's own
+  `~25%` SBU low-SOC fallback between `05:10` (`26%`) and `05:25` (`27%`),
+  causing the inverter to AC-charge/bypass from `~05:15` to `~07:15` (`8.5 kWh`
+  grid, `~25% -> 39%`; `35%` at `~06:48` sunrise, which is why `morning-watch`
+  showed clean). One unscheduled midday grid blip `12:11-12:56` (`53% -> 54%`).
+  Recency adapted cleanly to the `x1.15` clamp (`2156 W`) for tonight's plan.
 
 ## Settled Decisions
 
