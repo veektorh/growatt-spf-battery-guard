@@ -578,11 +578,27 @@ def build_dashboard_html(dashboard_data: dict[str, Any]) -> str:
         + (" ".join(topup_status.get("warnings", [])) or "Completion monitoring healthy.")
         if topup_status.get("active") else "No persisted Utility hold."
     )
+    _today_rem_detail = "Expected generation from now until sunset."
+    if pv_forecast and pv_forecast.get("today_weather_adjusted"):
+        _today_base_rem = pv_forecast.get("base_today_remaining_kwh")
+        _today_factor = pv_forecast.get("today_weather_adjustment_factor")
+        _today_factor_pct = (
+            f"{float(_today_factor) * 100:.0f}%"
+            if isinstance(_today_factor, (int, float))
+            else "calibrated"
+        )
+        _today_cat = str(pv_forecast.get("today_weather_category") or "").strip().lower()
+        _today_adj_label = "Sunny-calibrated" if _today_cat == "sunny" else "Rain-adjusted"
+        if isinstance(_today_base_rem, (int, float)):
+            _today_rem_detail = (
+                f"{_today_adj_label} from {_fmt_kwh(_today_base_rem)} ({_today_factor_pct}); "
+                "expected generation from now until sunset."
+            )
     energy_outlook_view = {
         "confidence": str(energy_outlook.get("confidence", "Learning")),
         "cards": [
             ("Tomorrow PV", _tmr_str, _forecast_source),
-            ("Today Remaining", _rem_str, "Expected generation from now until sunset."),
+            ("Today Remaining", _rem_str, _today_rem_detail),
             ("Battery at Sunset", _sunset_str, "Current-flow estimate; improves with more history."),
             ("Battery at Sunrise", _sunrise_str, f"Estimate basis: {_sunrise_basis_str}. {_sunrise_note_str}"),
             ("Expected Grid Top-up", _grid_forecast_str, f"Top-up duration: {_topup_duration_str} from charge-rate config."),
