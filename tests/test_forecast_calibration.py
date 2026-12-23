@@ -199,7 +199,7 @@ class ForecastCalibrationTests(unittest.TestCase):
         self.assertEqual(forecast["tomorrow_kwh"], 30.3)
         self.assertFalse(forecast["weather_adjusted"])
 
-    def test_applies_sunny_and_rainy_factors_to_today_without_compounding(self):
+    def test_applies_sunny_normal_and_rainy_factors_to_today_without_compounding(self):
         forecast = {
             "tomorrow_kwh": 30.0,
             "tomorrow_weather_category": "normal",
@@ -217,14 +217,32 @@ class ForecastCalibrationTests(unittest.TestCase):
         apply_weather_adjustment(forecast, calibration)
         apply_weather_adjustment(forecast, calibration)
 
-        self.assertEqual(forecast["tomorrow_kwh"], 30.0)
-        self.assertFalse(forecast["weather_adjusted"])
+        self.assertEqual(forecast["base_tomorrow_kwh"], 30.0)
+        self.assertEqual(forecast["tomorrow_kwh"], 22.8)
+        self.assertTrue(forecast["weather_adjusted"])
+        self.assertEqual(forecast["weather_adjustment_factor"], 0.76)
         self.assertEqual(forecast["base_today_kwh"], 29.7)
         self.assertEqual(forecast["base_today_remaining_kwh"], 29.7)
         self.assertEqual(forecast["today_kwh"], 22.6)
         self.assertEqual(forecast["today_remaining_kwh"], 22.6)
         self.assertTrue(forecast["today_weather_adjusted"])
         self.assertEqual(forecast["today_weather_adjustment_factor"], 0.76)
+
+        normal_today = {
+            "tomorrow_kwh": 29.0,
+            "tomorrow_weather_category": "rainy/cloudy",
+            "today_kwh": 29.7,
+            "today_remaining_kwh": 29.7,
+            "today_weather_category": "normal",
+        }
+        apply_weather_adjustment(normal_today, calibration)
+        apply_weather_adjustment(normal_today, calibration)
+
+        self.assertEqual(normal_today["tomorrow_kwh"], 23.5)
+        self.assertEqual(normal_today["today_kwh"], 22.6)
+        self.assertEqual(normal_today["today_remaining_kwh"], 22.6)
+        self.assertTrue(normal_today["today_weather_adjusted"])
+        self.assertEqual(normal_today["today_weather_adjustment_factor"], 0.76)
 
         rainy_today = {
             "tomorrow_kwh": 30.0,

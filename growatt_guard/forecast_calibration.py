@@ -362,7 +362,7 @@ def _resolve_weather_factor(
         source = str(calibration.get("rainy_adjustment_source") or "conservative default")
         return factor, source
 
-    if category == "sunny":
+    if category in {"sunny", "normal"}:
         sunny_source = str(calibration.get("sunny_adjustment_source") or "").strip()
         factor = _number(calibration.get("sunny_adjustment_factor"))
         if factor is not None and sunny_source == "learned from recent sunny days":

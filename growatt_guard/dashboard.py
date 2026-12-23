@@ -546,7 +546,11 @@ def build_dashboard_html(dashboard_data: dict[str, Any]) -> str:
         _factor_pct = f"{float(_factor) * 100:.0f}%" if isinstance(_factor, (int, float)) else "conservative"
         _factor_source = str(pv_forecast.get("weather_adjustment_source") or "rainy/cloudy")
         _tmr_cat = str(pv_forecast.get("tomorrow_weather_category") or "").strip().lower()
-        _weather_adjusted_label = "Sunny-calibrated" if _tmr_cat == "sunny" else "Rain-adjusted"
+        _weather_adjusted_label = (
+            "Sunny-calibrated"
+            if _tmr_cat == "sunny"
+            else ("Calibrated" if _tmr_cat == "normal" else "Rain-adjusted")
+        )
         _condition_bits: list[str] = []
         _tomorrow_cloud = pv_forecast.get("tomorrow_cloud_cover")
         _tomorrow_rain = pv_forecast.get("tomorrow_precipitation_mm")
@@ -588,7 +592,11 @@ def build_dashboard_html(dashboard_data: dict[str, Any]) -> str:
             else "calibrated"
         )
         _today_cat = str(pv_forecast.get("today_weather_category") or "").strip().lower()
-        _today_adj_label = "Sunny-calibrated" if _today_cat == "sunny" else "Rain-adjusted"
+        _today_adj_label = (
+            "Sunny-calibrated"
+            if _today_cat == "sunny"
+            else ("Calibrated" if _today_cat == "normal" else "Rain-adjusted")
+        )
         if isinstance(_today_base_rem, (int, float)):
             _today_rem_detail = (
                 f"{_today_adj_label} from {_fmt_kwh(_today_base_rem)} ({_today_factor_pct}); "
