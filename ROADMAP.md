@@ -1,6 +1,6 @@
 # Growatt Guard Roadmap
 
-Last reviewed: 2026-12-22
+Last reviewed: 2026-12-23
 
 This is the working backlog for Growatt Guard. Priorities favor inverter safety,
 low Growatt API pressure, trustworthy decisions, and clear operations before
@@ -16,56 +16,7 @@ Settled Decisions (answered questions) or one under Standing Watches (shipped
 acceptance conditions). Keep entries public-safe: no IDs, serials, domains, or
 credentials.
 
-### N37. Verify clamped overnight recency blend on live nights
-
-- Status: **shipped 2026-12-20 (PR #175), 2 of 3 nights verified** (read-only
-  watch). Changes inverter mode timing (`AUTO_TOPUP_RECENCY_BLEND_WEIGHT=0.5`,
-  ratio clamped `0.75-1.30x`, effective multiplier `0.875-1.15x`).
-- Why / Evidence: causal backtest over 24 nights (`2026-11-12`..`2026-12-20`,
-  38 complete nights total) showed `prev 00:00-06:00` vs `tonight 00:00-06:00`
-  has `r = +0.442` because hot/quiet AC nights come in multi-night streaks.
-  Blending the previous completed `00:00-05:59` load ratio at `w=0.50` into the
-  14-day hourly median reduced sunrise MAE from `10.7%` to `8.3%`, shrank
-  P10–P90 spread from `13.5–49.5%` to `15.0–40.4%`, cut `>40%` overshoots
-  (`8 -> 3`) and `<25%` shortfalls (`7 -> 6`), and stayed grid-neutral (`13.49`
-  vs `13.63 kWh/night`).
-- Steps: after merge and deploy, check the first three comparable nights'
-  `auto-topup-check` notes (`; recency x...`) and sunrise arrivals via
-  `morning-read`.
-- Done when: three comparable nights log the recency multiplier cleanly and
-  arrive without unexpected shortfalls or overshoot regressions; then move to
-  `Standing Watches` or close into `P1`.
-- Night 1 read, 2026-12-21 (`estate-24h`, `morning-watch` clean, `30%` sunrise
-  target): `18:00` logged `hourly profile median (weekend, 12.85h; recency
-  x0.91)` (`1563 W`, trimming `-9%` after 12-20's `1273 W` quiet night) and
-  finished `59% -> 80%` (`197/237 min`, `implied_rate_w=1920 W`; `21:17` SBU
-  retry succeeded at `21:18`). Load then stepped back up (`2.3-2.5 kW` through
-  `01:30`, `00:00-06:00` mean `1842 W`): a `00:00` reserve window (`53 min`,
-  `1498 W`, `recency x0.91`) set `Utility first` while `grid_v=216 V` but the
-  inverter did not close its AC relay (`grid_w=0`, draining `58% -> 50%`); the
-  `01:40` reserve window (`84 min`, `1465 W`, `recency x0.90`, target `51.5%`)
-  closed the relay (`grid_w=4.4 kW`) and finished `44% -> 52%` at `02:57`
-  (`77/84 min`, `implied_rate_w=1872 W`). Post-window (`02:57-06:55`) measured
-  `1468 W` mean load / `1433 W` mean discharge vs `1465 W` planned, arriving at
-  sunrise (`~06:52`) at `32%` (`+2` over `30%` target). All `03:00-05:40`
-  checks skipped cleanly under N36 (`topup-skipped-profile`), and tonight's
-  dashboard card already adapted upward to `recency x1.06`.
-- Night 2 read, 2026-12-22 (`estate-24h`, `morning-watch` clean at `35%`, `30%`
-  sunrise target): `18:00` logged `hourly profile median (weekday, 12.85h;
-  recency x1.06)` (`1826 W`, target `79.6%`, `311 min`) and finished early
-  `52% -> 80%` at `22:32` (`272/311 min`, `implied_rate_w=1854 W`), returning
-  cleanly to `SBU priority`. Overnight load then ran much hotter than plan
-  (`22:35-05:00` mean `2432 W` load / `2593 W` battery discharge, `+33%` /
-  `+42%` over plan; `00:00-06:00` mean `2314 W`). `00:40-02:00` skipped as
-  `topup-skipped-short` (`1.1-15.7 min < 20 min`), `02:20` (`49%`, `40 min`)
-  and `02:40` (`47%`, `41 min`) skipped as `topup-skipped-sunny` (`solar 5.1
-  kWh/m² >= 4`), and `03:00-05:40` skipped under N36 (`topup-skipped-profile`).
-  Because Guard did not run a second window, the battery hit the inverter's own
-  `~25%` SBU low-SOC fallback between `05:10` (`26%`) and `05:25` (`27%`),
-  causing the inverter to AC-charge/bypass from `~05:15` to `~07:15` (`8.5 kWh`
-  grid, `~25% -> 39%`; `35%` at `~06:48` sunrise, which is why `morning-watch`
-  showed clean). One unscheduled midday grid blip `12:11-12:56` (`53% -> 54%`).
-  Recency adapted cleanly to the `x1.15` clamp (`2156 W`) for tonight's plan.
+*(Empty — no open tasks.)*
 
 ## Settled Decisions
 
@@ -494,6 +445,73 @@ Shipped or answered work whose acceptance condition is a live observation, not
 a code change. These stay here instead of Next Up because they carry no task
 until their watch fires; a firing watch becomes a new N-item with the read that
 fired it. Keep the N-numbers so older notes still resolve.
+
+### N37. Verify clamped overnight recency blend on live nights
+
+- Status: shipped 2026-12-20 (PR #175; `AUTO_TOPUP_RECENCY_BLEND_WEIGHT=0.5`,
+  ratio clamped `0.75-1.30x`, effective multiplier `0.875-1.15x`), **watch
+  satisfied and closed 2026-12-23** (3 of 3 live nights verified across
+  downward, upward, and upper-clamp adaptation).
+- Why / Evidence: causal backtest over 24 nights (`2026-11-12`..`2026-12-20`,
+  38 complete nights total) showed `prev 00:00-06:00` vs `tonight 00:00-06:00`
+  has `r = +0.442` because hot/quiet AC nights come in multi-night streaks.
+  Blending the previous completed `00:00-05:59` load ratio at `w=0.50` into the
+  14-day hourly median reduced sunrise MAE from `10.7%` to `8.3%`, shrank
+  P10–P90 spread from `13.5–49.5%` to `15.0–40.4%`, cut `>40%` overshoots
+  (`8 -> 3`) and `<25%` shortfalls (`7 -> 6`), and stayed grid-neutral (`13.49`
+  vs `13.63 kWh/night`).
+- Night 1 read, 2026-12-21 (`estate-24h`, `morning-watch` clean, `30%` sunrise
+  target): `18:00` logged `hourly profile median (weekend, 12.85h; recency
+  x0.91)` (`1563 W`, trimming `-9%` after 12-20's `1273 W` quiet night) and
+  finished `59% -> 80%` (`197/237 min`, `implied_rate_w=1920 W`; `21:17` SBU
+  retry succeeded at `21:18`). Load then stepped back up (`2.3-2.5 kW` through
+  `01:30`, `00:00-06:00` mean `1842 W`): a `00:00` reserve window (`53 min`,
+  `1498 W`, `recency x0.91`) set `Utility first` while `grid_v=216 V` but the
+  inverter did not close its AC relay (`grid_w=0`, draining `58% -> 50%`); the
+  `01:40` reserve window (`84 min`, `1465 W`, `recency x0.90`, target `51.5%`)
+  closed the relay (`grid_w=4.4 kW`) and finished `44% -> 52%` at `02:57`
+  (`77/84 min`, `implied_rate_w=1872 W`). Post-window (`02:57-06:55`) measured
+  `1468 W` mean load / `1433 W` mean discharge vs `1465 W` planned, arriving at
+  sunrise (`~06:52`) at `32%` (`+2` over `30%` target). All `03:00-05:40`
+  checks skipped cleanly under N36 (`topup-skipped-profile`), and tonight's
+  dashboard card already adapted upward to `recency x1.06`.
+- Night 2 read, 2026-12-22 (`estate-24h`, `morning-watch` clean at `35%`, `30%`
+  sunrise target): `18:00` logged `hourly profile median (weekday, 12.85h;
+  recency x1.06)` (`1826 W`, target `79.6%`, `311 min`) and finished early
+  `52% -> 80%` at `22:32` (`272/311 min`, `implied_rate_w=1854 W`), returning
+  cleanly to `SBU priority`. Overnight load then ran much hotter than plan
+  (`22:35-05:00` mean `2432 W` load / `2593 W` battery discharge, `+33%` /
+  `+42%` over plan; `00:00-06:00` mean `2314 W`). `00:40-02:00` skipped as
+  `topup-skipped-short` (`1.1-15.7 min < 20 min`), `02:20` (`49%`, `40 min`)
+  and `02:40` (`47%`, `41 min`) skipped as `topup-skipped-sunny` (`solar 5.1
+  kWh/m² >= 4`), and `03:00-05:40` skipped under N36 (`topup-skipped-profile`).
+  Because Guard did not run a second window, the battery hit the inverter's own
+  `~25%` SBU low-SOC fallback between `05:10` (`26%`) and `05:25` (`27%`),
+  causing the inverter to AC-charge/bypass from `~05:15` to `~07:15` (`8.5 kWh`
+  grid, `~25% -> 39%`; `35%` at `~06:48` sunrise, which is why `morning-watch`
+  showed clean). One unscheduled midday grid blip `12:11-12:56` (`53% -> 54%`).
+  Recency adapted cleanly to the `x1.15` clamp (`2156 W`) for tonight's plan.
+- Night 3 read, 2026-12-23 (`estate-24h`, `morning-watch` clean at `34%`, `30%`
+  sunrise target; watch closed): `18:00` logged `hourly profile median
+  (weekday, 12.87h; recency x1.15)` (`2103 W`, target `84.047%`, `335 min`)
+  and finished early `54% -> 85%` at `22:52` (`292/335 min`,
+  `implied_rate_w=1912 W`), returning cleanly to `SBU priority`. Overnight load
+  ran hotter still (`22:52-05:30` free-running mean `2542 W` load / `2613 W`
+  discharge, `+21%` / `+24%` over plan; `00:00-06:00` mean `2521 W`).
+  `02:00-02:40` skipped as `topup-skipped-short` (`3.0-11.3 min < 20 min`) and
+  `03:00-05:40` skipped under N36 (`topup-skipped-profile`). The battery
+  reached the inverter's own `~25%` SBU low-SOC fallback between `05:25`
+  (`28%`) and `05:40` (`26%`, `grid=4641 W`), AC-charging/bypassing
+  `~05:35-07:05` (`6.3 kWh` grid, `26% -> 35%`; `34%` at `~06:54` sunrise).
+  Counterfactual: `recency x1.15` added `+6` points of evening charge over the
+  unblended median (`~1829 W` / `~78%` target), delaying fallback by ~`45 min`
+  and cutting fallback grid from Night 2's `8.5 kWh` to `6.3 kWh` despite
+  `+200 W` higher overnight load; eliminating fallback altogether at `2613 W`
+  discharge would have required a `~100%` clamped charge (~`+4.5 kWh` evening
+  grid), so no clamp change is proposed. Two brief unscheduled midday grid
+  blips (`10:41-11:11`, `27% -> 26%`; `11:26-11:56`, `27% -> 27%`) stayed above
+  the `25%` guard before midday PV recovered SOC to `39%`. Tonight's dashboard
+  plan stays at `recency x1.15` (`2225 W`).
 
 ### N34. Replace the daily manual morning read with automated watch triggers and a weekly read
 
@@ -1420,6 +1438,15 @@ generated and the previous 12 days produced 4.4–6.6 kWh after 14:00 (median
 against the 2026-11-22/23 snapshots and that day's cached forecast, the shaped
 figure reads 7.0 kWh at 14:10 instead of 12.6. Full-day totals are unchanged;
 the change is dashboard presentation only, not mode timing.
+
+N37 watch closed on 2026-12-23 (shipped 2026-12-20, PR #175): the clamped
+overnight recency blend (`w=0.5`, effective `0.875-1.15x`) logged cleanly and
+adapted in the right direction across three consecutive live nights
+(`2026-12-21` `x0.91`/`x0.90` -> sunrise `32%`; `2026-12-22` `x1.06` ->
+`2314 W` overnight, `8.5 kWh` pre-dawn inverter fallback; `2026-12-23` `x1.15`
+clamp -> `2521 W` overnight, fallback trimmed to `6.3 kWh` despite `+200 W`
+higher load). No overshoot regressions or unexpected shortfalls; moved to
+`Standing Watches`.
 
 N35 watch closed on 2026-12-20 (verdict: leave the 14-day hourly-profile median
 as-is): five consecutive nights (`12-12`..`12-16`) ran `>= 1.8 kW` (`1801`–`2350
