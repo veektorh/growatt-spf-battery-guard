@@ -986,6 +986,7 @@ def build_dashboard_html(dashboard_data: dict[str, Any]) -> str:
       <span class="pill">Mode: {esc(mode)}</span>
       {f'<span class="pill" title="App SOC matches Growatt; {esc(soc_note)} differs">{esc(soc_note)}</span>' if soc_note else ""}
       <span class="muted small" data-refresh-age="short">Updated {esc(generated_at.strftime('%H:%M'))}</span>
+      <button class="theme-toggle" id="refresh-now-btn" type="button" title="Refresh dashboard and PVOutput now">Refresh</button>
       <button class="theme-toggle" id="theme-toggle-btn" type="button" onclick="toggleDashTheme()">Light</button>
     </div>
   </header>
@@ -1163,6 +1164,92 @@ def build_dashboard_html(dashboard_data: dict[str, Any]) -> str:
     </section>
 
     <section class="tab-panel" id="tab-automation" data-tab-panel="automation" aria-label="Automation">
+      <article class="panel" id="dashboard-controls" aria-label="Dashboard controls">
+        <div class="eyebrow">
+          <h2>Controls</h2>
+          <span class="muted small" id="controls-status" aria-live="polite">Same actions as Discord · guarded by command locks</span>
+        </div>
+        <div class="controls-grid">
+          <div class="control-group">
+            <div class="control-head">
+              <h3>Automation</h3>
+              <span class="pill" id="ctrl-pause-state">Active</span>
+            </div>
+            <div class="control-row">
+              <button type="button" class="pill profile-button" data-ctrl-action="pause" data-ctrl-hours="4">Pause 4h</button>
+              <button type="button" class="pill profile-button" data-ctrl-action="pause" data-ctrl-hours="24">Pause 24h</button>
+              <button type="button" class="pill profile-button" data-ctrl-action="pause" data-ctrl-hours="72">Pause 72h</button>
+              <button type="button" class="pill profile-button" data-ctrl-action="resume" id="ctrl-resume-btn">Resume</button>
+            </div>
+            <form class="control-form" id="ctrl-pause-form">
+              <label>Hours<input type="number" name="hours" min="0.5" max="168" step="0.5" placeholder="12"></label>
+              <label class="grow">Reason<input type="text" name="reason" placeholder="Away Thu-Sun"></label>
+              <button type="submit" class="pill profile-button">Pause</button>
+            </form>
+            <div class="control-sub">
+              <span class="muted small">Outage days</span>
+              <div class="segmented" role="group" aria-label="Outage days mode" id="ctrl-outage-group">
+                <button type="button" data-ctrl-outage="auto" aria-pressed="true">Auto</button>
+                <button type="button" data-ctrl-outage="all" aria-pressed="false">All days</button>
+                <button type="button" data-ctrl-outage="weekdays" aria-pressed="false">Weekdays</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <div class="control-head">
+              <h3>Inverter &amp; Top-up</h3>
+              <span class="pill" id="ctrl-topup-state">Idle</span>
+            </div>
+            <div class="control-row">
+              <button type="button" class="pill profile-button" data-ctrl-action="sbu" data-ctrl-confirm="Switch inverter back to SBU priority?">Switch to SBU</button>
+              <button type="button" class="pill profile-button control-warn" data-ctrl-action="utility" data-ctrl-confirm="Switch inverter to Utility first?">Switch to Utility</button>
+              <button type="button" class="pill profile-button" data-ctrl-action="preserve" data-ctrl-confirm="Run preserve-battery threshold check now?">Run Preserve</button>
+              <button type="button" class="pill profile-button control-warn" data-ctrl-action="topup_cancel" data-ctrl-confirm="Cancel active top-up and return to SBU?" id="ctrl-topup-cancel-btn" disabled>Cancel Top-up</button>
+            </div>
+            <form class="control-form" id="ctrl-topup-form">
+              <label>Minutes<input type="number" name="minutes" min="1" max="180" step="1" placeholder="60"></label>
+              <label>or Target %<input type="number" name="target_soc" min="1" max="100" step="1" placeholder="80"></label>
+              <button type="submit" class="pill profile-button control-warn">Start Top-up</button>
+            </form>
+            <form class="control-form" id="ctrl-adopt-form">
+              <label>Adopt target %<input type="number" name="target_soc" min="1" max="100" step="1" placeholder="80"></label>
+              <button type="submit" class="pill profile-button">Adopt Utility</button>
+            </form>
+          </div>
+
+          <div class="control-group">
+            <div class="control-head">
+              <h3>Alerts</h3>
+              <span class="pill" id="ctrl-alerts-state">All enabled</span>
+            </div>
+            <div class="control-sub">
+              <span class="muted small">Snooze waste alert</span>
+              <div class="control-row">
+                <button type="button" class="pill profile-button" data-ctrl-action="snooze_waste" data-ctrl-duration="30m">30m</button>
+                <button type="button" class="pill profile-button" data-ctrl-action="snooze_waste" data-ctrl-duration="2h">2h</button>
+                <button type="button" class="pill profile-button" data-ctrl-action="snooze_waste" data-ctrl-duration="today">Today</button>
+              </div>
+            </div>
+            <div class="control-sub">
+              <span class="muted small">Mute / Unmute</span>
+              <div class="control-row">
+                <button type="button" class="pill profile-button" id="ctrl-toggle-battery-mute" data-ctrl-mute-target="battery">Mute Battery</button>
+                <button type="button" class="pill profile-button" id="ctrl-toggle-waste-mute" data-ctrl-mute-target="waste">Mute Waste</button>
+                <button type="button" class="pill profile-button" data-ctrl-action="unmute_alert" data-ctrl-target="both">Unmute All</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </article>
+      <dialog id="control-confirm" class="profile-dialog" aria-labelledby="control-confirm-title">
+        <div class="label" id="control-confirm-title">Confirm inverter action</div>
+        <p class="muted small" id="control-confirm-desc" style="margin-top:8px;"></p>
+        <div class="profile-actions">
+          <button type="button" class="pill profile-button" id="control-confirm-cancel">Cancel</button>
+          <button type="button" class="pill profile-button profile-confirm" id="control-confirm-ok">Confirm</button>
+        </div>
+      </dialog>
       <div class="two">
         <article class="panel profile-card" id="estate-profile" aria-label="Estate schedule profile">
           <div class="eyebrow"><h2>Estate Profile</h2><span class="pill" id="profile-label">{esc(profile_label)}</span></div>

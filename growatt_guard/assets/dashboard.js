@@ -965,3 +965,228 @@
         });
       });
     })();
+
+    (function() {
+      const panel = document.getElementById('dashboard-controls');
+      const refreshBtn = document.getElementById('refresh-now-btn');
+      if (!panel && !refreshBtn) return;
+
+      const statusEl = document.getElementById('controls-status');
+      const pausePill = document.getElementById('ctrl-pause-state');
+      const resumeBtn = document.getElementById('ctrl-resume-btn');
+      const topupPill = document.getElementById('ctrl-topup-state');
+      const cancelTopupBtn = document.getElementById('ctrl-topup-cancel-btn');
+      const alertsPill = document.getElementById('ctrl-alerts-state');
+      const batMuteBtn = document.getElementById('ctrl-toggle-battery-mute');
+      const wasteMuteBtn = document.getElementById('ctrl-toggle-waste-mute');
+      const outageGroup = document.getElementById('ctrl-outage-group');
+      const dialog = document.getElementById('control-confirm');
+      const dialogDesc = document.getElementById('control-confirm-desc');
+      const dialogOk = document.getElementById('control-confirm-ok');
+      const dialogCancel = document.getElementById('control-confirm-cancel');
+      let currentState = null;
+      let pendingAction = null;
+      let busy = false;
+
+      function setStatus(text) {
+        if (statusEl) statusEl.textContent = text;
+      }
+
+      function setBusy(nextBusy) {
+        busy = nextBusy;
+        if (refreshBtn) refreshBtn.disabled = nextBusy;
+        if (!panel) return;
+        panel.querySelectorAll('button, input').forEach(function(el) {
+          if (el.id === 'ctrl-topup-cancel-btn' && !nextBusy && currentState) {
+            el.disabled = !currentState.topup_active;
+            return;
+          }
+          el.disabled = nextBusy;
+        });
+      }
+
+      function renderState(state) {
+        if (!state || typeof state !== 'object') return;
+        currentState = state;
+        if (pausePill) {
+          pausePill.textContent = state.paused ? 'Paused' : 'Active';
+          pausePill.title = state.pause_message || '';
+        }
+        if (resumeBtn) resumeBtn.disabled = busy || !state.paused;
+        if (topupPill) {
+          topupPill.textContent = state.topup_active
+            ? (state.topup_target_soc ? 'Active · ' + state.topup_target_soc + '%' : 'Active')
+            : 'Idle';
+          topupPill.title = state.topup_reason || '';
+        }
+        if (cancelTopupBtn) cancelTopupBtn.disabled = busy || !state.topup_active;
+        if (outageGroup) {
+          const mode = state.outage_days_mode || 'auto';
+          outageGroup.querySelectorAll('[data-ctrl-outage]').forEach(function(btn) {
+            btn.setAttribute('aria-pressed', btn.dataset.ctrlOutage === mode ? 'true' : 'false');
+          });
+        }
+        if (batMuteBtn) {
+          batMuteBtn.textContent = state.battery_alert_muted ? 'Unmute Battery' : 'Mute Battery';
+        }
+        if (wasteMuteBtn) {
+          wasteMuteBtn.textContent = state.waste_alert_muted ? 'Unmute Waste' : 'Mute Waste';
+        }
+        if (alertsPill) {
+          const notes = [];
+          if (state.battery_alert_muted) notes.push('Battery muted');
+          if (state.waste_alert_muted) notes.push('Waste muted');
+          else if (state.waste_alert_snoozed) notes.push('Waste snoozed');
+          alertsPill.textContent = notes.length ? notes.join(' · ') : 'All enabled';
+        }
+      }
+
+      function runControl(params, label) {
+        if (busy) return;
+        setBusy(true);
+        setStatus('Running ' + (label || params.action) + '…');
+        const body = new URLSearchParams();
+        Object.keys(params).forEach(function(key) {
+          if (params[key] !== undefined && params[key] !== null && params[key] !== '') {
+            body.set(key, String(params[key]));
+          }
+        });
+        fetch('/api/control', { method: 'POST', body: body })
+          .then(function(response) {
+            return response.json().then(function(data) {
+              return { ok: response.ok, data: data };
+            });
+          })
+          .then(function(result) {
+            const data = result.data || {};
+            if (data.state) renderState(data.state);
+            setStatus(data.message || (result.ok ? 'Done.' : 'Command failed.'));
+            if (result.ok && data.reload) {
+              window.setTimeout(function() { window.location.reload(); }, 800);
+            }
+          })
+          .catch(function() {
+            setStatus('Controls need the served dashboard; this page is a file.');
+          })
+          .finally(function() {
+            setBusy(false);
+            if (currentState) renderState(currentState);
+          });
+      }
+
+      function confirmAndRun(message, params, label) {
+        if (!message) {
+          runControl(params, label);
+          return;
+        }
+        if (dialog && typeof dialog.showModal === 'function') {
+          pendingAction = { params: params, label: label };
+          if (dialogDesc) dialogDesc.textContent = message;
+          dialog.showModal();
+        } else if (window.confirm(message)) {
+          runControl(params, label);
+        }
+      }
+
+      if (dialogCancel && dialog) {
+        dialogCancel.addEventListener('click', function() {
+          pendingAction = null;
+          dialog.close();
+        });
+      }
+      if (dialogOk && dialog) {
+        dialogOk.addEventListener('click', function() {
+          const next = pendingAction;
+          pendingAction = null;
+          dialog.close();
+          if (next) runControl(next.params, next.label);
+        });
+      }
+
+      if (refreshBtn) {
+        refreshBtn.addEventListener('click', function() {
+          const orig = refreshBtn.textContent;
+          refreshBtn.textContent = 'Refreshing…';
+          runControl({ action: 'refresh' }, 'refresh');
+          window.setTimeout(function() {
+            if (!busy) refreshBtn.textContent = orig;
+          }, 1500);
+        });
+      }
+
+      if (panel) {
+        panel.querySelectorAll('[data-ctrl-action]').forEach(function(btn) {
+          btn.addEventListener('click', function() {
+            const params = { action: btn.dataset.ctrlAction };
+            if (btn.dataset.ctrlHours) params.hours = btn.dataset.ctrlHours;
+            if (btn.dataset.ctrlDuration) params.duration = btn.dataset.ctrlDuration;
+            if (btn.dataset.ctrlTarget) params.target = btn.dataset.ctrlTarget;
+            confirmAndRun(btn.dataset.ctrlConfirm || '', params, btn.textContent.trim());
+          });
+        });
+
+        if (outageGroup) {
+          outageGroup.querySelectorAll('[data-ctrl-outage]').forEach(function(btn) {
+            btn.addEventListener('click', function() {
+              runControl({ action: 'outage_days', mode: btn.dataset.ctrlOutage }, 'outage days');
+            });
+          });
+        }
+
+        [batMuteBtn, wasteMuteBtn].forEach(function(btn) {
+          if (!btn) return;
+          btn.addEventListener('click', function() {
+            const target = btn.dataset.ctrlMuteTarget;
+            const isMuted = currentState && (target === 'battery' ? currentState.battery_alert_muted : currentState.waste_alert_muted);
+            runControl({ action: isMuted ? 'unmute_alert' : 'mute_alert', target: target }, btn.textContent.trim());
+          });
+        });
+
+        const pauseForm = document.getElementById('ctrl-pause-form');
+        if (pauseForm) {
+          pauseForm.addEventListener('submit', function(event) {
+            event.preventDefault();
+            runControl({
+              action: 'pause',
+              hours: pauseForm.hours.value,
+              reason: pauseForm.reason.value
+            }, 'pause');
+          });
+        }
+
+        const topupForm = document.getElementById('ctrl-topup-form');
+        if (topupForm) {
+          topupForm.addEventListener('submit', function(event) {
+            event.preventDefault();
+            const mins = topupForm.minutes.value.trim();
+            const target = topupForm.target_soc.value.trim();
+            const desc = target
+              ? 'Start top-up to ' + target + '% SOC (switches to Utility first and auto-returns to SBU)?'
+              : 'Start top-up for ' + (mins || '?') + ' minute(s) (switches to Utility first and auto-returns to SBU)?';
+            confirmAndRun(desc, {
+              action: 'topup_start',
+              minutes: mins,
+              target_soc: target
+            }, 'top-up');
+          });
+        }
+
+        const adoptForm = document.getElementById('ctrl-adopt-form');
+        if (adoptForm) {
+          adoptForm.addEventListener('submit', function(event) {
+            event.preventDefault();
+            const target = adoptForm.target_soc.value.trim();
+            confirmAndRun(
+              'Claim Guard ownership of current Utility mode and auto-return to SBU at ' + (target || '?') + '% SOC?',
+              { action: 'adopt_utility', target_soc: target },
+              'adopt utility'
+            );
+          });
+        }
+
+        fetch('/api/control', { cache: 'no-store' })
+          .then(function(response) { return response.ok ? response.json() : null; })
+          .then(renderState)
+          .catch(function() {});
+      }
+    })();
