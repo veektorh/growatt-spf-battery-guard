@@ -30,6 +30,10 @@ from growatt_guard.dashboard_assets import (
     DASHBOARD_MANIFEST,
 )
 from growatt_guard.daily_generation import read_daily_generation
+from growatt_guard.dashboard_control import (
+    build_control_state,
+    execute_control_action,
+)
 from growatt_guard.dashboard_render_components import _render_utility_units_panel
 from growatt_guard.exceptions import GrowattGuardError
 from growatt_guard.forecast_calibration import (
@@ -434,7 +438,7 @@ def utility_units_form_result(form: dict[str, list[str]]) -> tuple[int, dict[str
     return 200, payload
 
 
-def make_dashboard_handler(output_path: Path):
+def make_dashboard_handler(output_path: Path, config: Any = None):
     class DashboardHandler(http.server.BaseHTTPRequestHandler):
         def _send_json(self, status_code: int, payload: dict[str, Any]) -> None:
             body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
@@ -467,6 +471,16 @@ def make_dashboard_handler(output_path: Path):
                         {"error": "utility_units_unavailable", "message": str(exc)},
                     )
                 return
+            if parsed_path == "/api/control":
+                try:
+                    self._send_json(200, build_control_state(config))
+                except (GrowattGuardError, OSError, ValueError) as exc:
+                    logging.warning("Dashboard control state read failed: %s", exc)
+                    self._send_json(
+                        500,
+                        {"error": "control_state_unavailable", "message": str(exc)},
+                    )
+                return
 
             asset = dashboard_asset_for_path(output_path, self.path)
             if asset is None:
@@ -482,7 +496,7 @@ def make_dashboard_handler(output_path: Path):
 
         def do_POST(self) -> None:  # noqa: N802 - BaseHTTPRequestHandler API
             parsed_path = urllib.parse.urlsplit(self.path).path
-            if parsed_path not in {"/profile", "/api/utility-units"}:
+            if parsed_path not in {"/profile", "/api/utility-units", "/api/control"}:
                 self.send_error(404)
                 return
 
@@ -518,6 +532,12 @@ def make_dashboard_handler(output_path: Path):
                     logging.info("Dashboard recorded utility units: %s", payload.get("message"))
                 self._send_json(status_code, payload)
                 return
+            if parsed_path == "/api/control":
+                status_code, payload = execute_control_action(form, config)
+                if status_code == 200:
+                    logging.info("Dashboard control action %s: %s", payload.get("action"), payload.get("message"))
+                self._send_json(status_code, payload)
+                return
 
             name = (form.get("name") or [""])[0].strip()
             try:
@@ -545,9 +565,8 @@ def make_dashboard_handler(output_path: Path):
 
 
 def command_serve_dashboard(config: Any, host: str, port: int, output: str) -> int:
-    _ = config
     output_path = resolve_dashboard_output(output)
-    handler = make_dashboard_handler(output_path)
+    handler = make_dashboard_handler(output_path, config=config)
 
     class ReusableThreadingTCPServer(socketserver.ThreadingTCPServer):
         allow_reuse_address = True
